@@ -6,6 +6,7 @@
 .match-sheet h3{margin:4px 0 8px;overflow-wrap:anywhere}
 .match-sheet th:not(:first-child),.match-sheet td:not(:first-child){text-align:center;white-space:nowrap}
 .match-sheet td:first-child{overflow-wrap:anywhere}
+.match-sheet .sheet-group th{text-align:left;color:#b8eb72;background:#223943;font-weight:650}
 </style></head><body><main id="app"></main><script src="district-pools-2026.js"></script><script>
 const KEY='football-career-v1',names=['District D3','District D2','District D1','Régional 3','Régional 2','Régional 1','National 2','National 1','Ligue 3','Ligue 2','Ligue 1'],base=[40,44,48,51,54,57,59,62,64,67,75],groups=[['Vitrolles','Gignac-la-Nerthe','Marignane','Saint-Victoret','Châteauneuf-les-Martigues','Berre','Rognac','Port-de-Bouc','Fos-sur-Mer','Istres'],['Vitrolles','Marignane','Martigues','Istres','Salon','Aubagne','Arles','Gardanne','Les Pennes-Mirabeau','Miramas'],['Marignane','Martigues','Istres','Aubagne','Arles','Cassis','La Ciotat','Gardanne','Salon','Fos-sur-Mer'],['Marignane','Martigues','Istres','Aubagne','Arles','Cannes','Grasse','Fréjus','Hyères','Toulon'],['Istres','Aubagne','Arles','Cannes','Grasse','Fréjus','Hyères','Toulon','Nice B','Marseille B'],['Istres','Aubagne','Cannes','Grasse','Fréjus','Hyères','Toulon','Nice B','Marseille B','Monaco B'],['Marseille B','Nice B','Cannes','Grasse','Istres','Toulon','Agde','Alès','Fos','Rousset'],['Cannes','Grasse','Toulon','Hyères','Fréjus','Istres','Alès','Le Puy','Andrézieux','Rumilly'],['Aubagne','Martigues','Nîmes','Sochaux','Rouen','Dijon','Orléans','Versailles','Nancy','Valenciennes'],['Ajaccio','Bastia','Grenoble','Amiens','Pau','Rodez','Guingamp','Laval','Troyes','Clermont'],['Marseille','Paris SG','Monaco','Lyon','Lille','Nice','Rennes','Lens','Strasbourg','Nantes','Toulouse','Brest','Auxerre','Angers','Le Havre','Lorient','Metz','Paris FC']];
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -25,7 +26,7 @@ return rounds.concat(rounds.map(round=>round.map(([home,away])=>[away,home])));
 }
 function sorted(table=s.table){return [...table].sort((a,b)=>b.p-a.p||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf)}
 function record(a,b,x,y,table=s.table){let A=table.find(t=>t.n===a),B=table.find(t=>t.n===b);for(let [t,g,h] of [[A,x,y],[B,y,x]]){t.j++;t.gf+=g;t.ga+=h;t.p+=g>h?3:g===h?1:0;t.w+=+(g>h);t.d+=+(g===h);t.l+=+(g<h)}}
-function start(){if(s.match||s.round>=s.fixtures.length)return;let pair=s.fixtures[s.round].find(p=>p.includes(s.club));if(!pair){for(let [a,b] of s.fixtures[s.round]){let x=rnd(0,3),y=rnd(0,3);record(a,b,x,y);addReport([a,b],[x,y],null)}s.round++;save();render();return}let home=pair[0]===s.club;let opp=pair[home?1:0],available=!s.injury,starter=available&&gen()>=leftWingRating(s.club,s.level),sub=available&&!starter&&Math.random()<.75;s.match={pair,home,opp,min:0,score:[0,0],goals:0,assists:0,rating:6,minutes:0,on:starter?0:sub?rnd(55,75):99,off:starter&&Math.random()<.35?rnd(65,85):90,feed:[starter?'Tu es titulaire.':sub?'Tu commences sur le banc.':'Tu ne joueras pas ce match.']};paused=true;tab='Match';save();render()}
+function start(){if(s.match||s.round>=s.fixtures.length)return;let pair=s.fixtures[s.round].find(p=>p.includes(s.club));if(!pair){for(let [a,b] of s.fixtures[s.round]){let x=rnd(0,3),y=rnd(0,3);record(a,b,x,y);addReport([a,b],[x,y],null)}s.round++;save();render();return}let home=pair[0]===s.club;let opp=pair[home?1:0],available=!s.injury,starter=available&&gen()>=leftWingRating(s.club,s.level),sub=available&&!starter&&Math.random()<.75;s.match={pair,home,opp,min:0,score:[0,0],goals:0,assists:0,rating:6,minutes:0,available,on:starter?0:sub?rnd(55,75):99,off:starter&&Math.random()<.35?rnd(65,85):90,feed:[starter?'Tu es titulaire.':sub?'Tu commences sur le banc.':'Tu ne joueras pas ce match.']};paused=true;tab='Match';save();render()}
 function tick(draw=true){let m=s.match;if(!m)return;m.min++;let active=m.min>m.on&&m.min<=m.off;if(active)m.minutes++;let a=clubStrength(m.pair[0],s.level),b=clubStrength(m.pair[1],s.level);for(let i=0;i<2;i++){let own=i===(m.home?0:1),power=i===0?a-b:b-a;let prob=clamp(.014+power*.0008+(i===0?.003:0)+(own&&active?(gen()-base[s.level])*.0003:0),.004,.04);if(Math.random()<prob){m.score[i]++;let event='But de '+m.pair[i];let role='';if(own&&active){let r=Math.random();if(r<clamp(.22+(s.stats[1]-base[s.level])*.004,.08,.45)){m.goals++;role='scorer';m.rating+=.8;event='⚽ BUT DE '+s.name+' !'}else if(r<.48){m.assists++;role='assist';m.rating+=.5;event='Passe décisive de '+s.name+' !'}}(m.goalLog??=[]).push({min:m.min,side:i,role});m.feed.unshift(m.min+'′ '+event)}}if(active&&Math.random()<.06){let good=Math.random()<clamp(.5+(gen()-base[s.level])/80,.2,.85);m.rating+=good?.08:-.07;m.feed.unshift(m.min+'′ '+(good?'Dribble réussi, belle action sur le côté gauche.':'Ballon perdu sur le côté gauche.'))}if(m.min===m.on&&m.on>0)m.feed.unshift(m.min+'′ Entrée en jeu.');if(m.min===m.off&&m.off<90)m.feed.unshift(m.min+'′ Remplacement.');if(m.min>=90){finish();return}if(draw){save();render()}}
 const xpPerLevel=1000, levelReward=10, goalBonus=80, assistBonus=50;
 const matchXPScale=[[9,300],[8,240],[7,180],[6,120],[5,70],[0,40]];
@@ -85,7 +86,7 @@ function upgrade(i, amount){
 function loop(){clearInterval(timer);if(!paused&&s.match&&tab==='Match')timer=setInterval(()=>tick(),Math.max(25,1000/speed))}
 function go(t){tab=t;paused=true;render()}function quick(){paused=true;let m=s.match;while(s.match===m&&m)tick(false);render()}
 function exportSave(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));a.download='football-career.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}async function importSave(el){try{let x=JSON.parse(await el.files[0].text());if(x.version!==1||!Array.isArray(x.stats)||x.stats.length!==6||!Array.isArray(x.fixtures)||!Array.isArray(x.table))throw Error();s=x;paused=true;save();go('Accueil')}catch(e){alert('Sauvegarde invalide')}}
-function render(){let h='<header><h1>⚽ Football Career</h1><small>V1.14</small></header>';if(!s.started){document.getElementById('app').innerHTML=h+'<section><h2>Ta carrière commence ici</h2><p>Thomas Patillon · 16 ans · AG · District D3</p><p><label>District '+districtSelect(startDistrict,'startDistrict')+'</label></p><label>Club de départ <select id="club">'+poolsFor(0,startDistrict).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option data-pool="'+esc(pool.letter)+'">'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" onclick="startCareer()">Commencer la carrière</button></p><small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
+function render(){let h='<header><h1>⚽ Football Career</h1><small>V1.15</small></header>';if(!s.started){document.getElementById('app').innerHTML=h+'<section><h2>Ta carrière commence ici</h2><p>Thomas Patillon · 16 ans · AG · District D3</p><p><label>District '+districtSelect(startDistrict,'startDistrict')+'</label></p><label>Club de départ <select id="club">'+poolsFor(0,startDistrict).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option data-pool="'+esc(pool.letter)+'">'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" onclick="startCareer()">Commencer la carrière</button></p><small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
 h+='<small>'+esc(s.club)+' · '+names[s.level]+' · '+s.year+'/'+(s.year+1)+' · '+s.age+' ans</small><nav>'+['Accueil','Calendrier','Match','Classement','Rapports','Effectifs','Progression','Transferts','Historique','Actualités','Sauvegarde'].map(t=>'<button class="'+(tab===t?'active':'')+'" onclick="go(\''+t+'\')">'+t+'</button>').join('')+'</nav>';
 let tile=(n,v)=>'<div class="tile"><small>'+n+'</small><b>'+v+'</b></div>',next=s.round<s.fixtures.length?(s.fixtures[s.round].find(p=>p.includes(s.club))||['Exempt']):null;
 if(tab==='Accueil')h+='<section><h2>'+esc(s.name)+' · AG</h2><div class="grid">'+tile('Général',gen())+tile('Confiance',s.rep)+tile('Niveau joueur',playerLevel())+tile('Buts',s.season.goals)+tile('Passes D.',s.season.assists)+tile('Matchs',s.season.apps)+'</div><p>'+ (s.injury?'Blessé · '+s.injury+' journées': 'Disponible')+'</p><p>Prochain match : '+(next?esc(next.join(' – ')):'Fin de saison')+'</p><button class="primary" onclick="'+(s.match?"go('Match')":next?'start()':"go('Transferts')")+'">'+(s.match?'Reprendre le match':next?'Jouer le match':'Bilan de saison')+'</button></section>';
@@ -213,9 +214,10 @@ function lineup(club,level,own,m){
   }
   replace(r[8],r[14],65);
   replace(r[9],r[15],70);
-  if(own&&m&&m.minutes){
-    const player={id:'human',n:s.name,pos:'AG',gen:gen(),age:s.age,start:m.on,minutes:m.minutes,g:0,a:0,y:0,r:0,note:6};
-    if(m.on>0) replace(r[10],player,m.on);
+  if(own&&m&&(m.minutes||m.available)){
+    const player={id:'human',n:s.name,pos:'AG',gen:gen(),age:s.age,start:m.minutes?m.on:undefined,minutes:m.minutes,g:0,a:0,y:0,r:0,note:6};
+    if(!m.minutes)replace(r[10],r[16],75);
+    else if(m.on>0)replace(r[10],player,m.on);
     else {
       r[10].minutes=0;
       if(m.off<90) replace(player,r[10],m.off);
@@ -238,7 +240,23 @@ let selectedReport=0;
 function matchSheet(report,side){
   const rows=report.teams[side];
   const label=side===0?'Domicile':'Extérieur';
-  return '<div class="match-sheet"><small>'+label+'</small><h3>'+esc(report.pair[side])+'</h3><table><tr><th>Joueur</th><th>Min</th><th>B</th><th>PD</th><th>🟨</th><th>🟥</th><th>Note</th></tr>'+rows.map(p=>'<tr class="'+(p.id==='human'?'me':'')+'"><td>'+p.pos+' '+esc(p.n)+'</td><td>'+p.minutes+'</td><td>'+p.g+'</td><td>'+p.a+'</td><td>'+p.y+'</td><td>'+p.r+'</td><td>'+(p.minutes?p.note.toFixed(1):'–')+'</td></tr>').join('')+'</table></div>';
+  const starters=rows.filter(p=>p.start===0&&p.minutes>0);
+  const bench=rows.filter(p=>p.start!==0||!p.minutes);
+  const player=rows.find(p=>p.id==='human');
+  if(player?.start===0){
+    starters.splice(starters.indexOf(player),1);
+    starters.splice(10,0,player);
+  }else if(player){
+    bench.splice(bench.indexOf(player),1);
+    const winger=bench.findIndex(p=>p.pos===player.pos);
+    bench.splice(winger<0?Math.min(5,bench.length):winger,0,player);
+  }
+  function section(title,squad){
+    return '<tbody><tr class="sheet-group"><th colspan="7" scope="rowgroup">'+title+'</th></tr>'+
+      squad.map(p=>'<tr class="'+(p.id==='human'?'me':'')+'"><td>'+p.pos+' '+esc(p.n)+'</td><td>'+p.minutes+'</td><td>'+p.g+'</td><td>'+p.a+'</td><td>'+p.y+'</td><td>'+p.r+'</td><td>'+(p.minutes?p.note.toFixed(1):'–')+'</td></tr>').join('')+'</tbody>';
+  }
+  return '<div class="match-sheet"><small>'+label+'</small><h3>'+esc(report.pair[side])+'</h3><table><thead><tr><th>Joueur</th><th>Min</th><th>B</th><th>PD</th><th>🟨</th><th>🟥</th><th>Note</th></tr></thead>'+
+    section('Titulaires',starters)+section('Remplaçants',bench)+'</table></div>';
 }
 function awardHTML(award){
   if(!award)return '';
