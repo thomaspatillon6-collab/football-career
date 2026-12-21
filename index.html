@@ -160,8 +160,8 @@ function upgrade(i, amount){
 function loop(){clearInterval(timer);if(!paused&&s.match&&tab==='Match')timer=setInterval(()=>tick(),Math.max(25,1000/speed))}
 function go(t){tab=t;paused=true;render()}function quick(){paused=true;let m=s.match;while(s.match===m&&m)tick(false);render()}
 function exportSave(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));a.download='football-career.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}async function importSave(el){try{let x=JSON.parse(await el.files[0].text());if(x.version!==1||!Array.isArray(x.stats)||x.stats.length!==6||!Array.isArray(x.fixtures)||!Array.isArray(x.table))throw Error();s=x;paused=true;save();go('Accueil')}catch(e){alert('Sauvegarde invalide')}}
-function render(){let h='<header><h1>⚽ Football Career</h1><small>V1.29</small></header>';if(!s.started){document.getElementById('app').innerHTML=h+'<section><h2>Créer ton joueur</h2><form onsubmit="startCareer();return false"><p><label>Prénom <input id="first-name" autocomplete="given-name" required maxlength="40" value="'+esc(playerDraft.first)+'" oninput="playerDraft.first=this.value"></label></p><p><label>Nom <input id="last-name" autocomplete="family-name" required maxlength="40" value="'+esc(playerDraft.last)+'" oninput="playerDraft.last=this.value"></label></p><p>16 ans</p>'+careerSetupHTML()+'<label>Club de départ <select id="club">'+poolsFor(playerDraft.level,startDistrict).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option data-pool="'+esc(pool.letter)+'">'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" type="submit">Commencer la carrière</button></p></form><small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
-h+='<small>'+esc(s.club)+' · '+names[s.level]+' · '+s.year+'/'+(s.year+1)+' · '+s.age+' ans</small><nav>'+['Accueil','Calendrier','Match','Classement','Compétitions','Rapports','Coupe','Effectifs','Progression','Transferts','Historique','Actualités','Sauvegarde'].map(t=>'<button class="'+(tab===t?'active':'')+'" onclick="go(\''+t+'\')">'+t+'</button>').join('')+'</nav>';
+function render(){let h='<header><h1>⚽ Football Career</h1><small>V1.30</small></header>';if(!s.started||tab==='Nouvelle carrière'){document.getElementById('app').innerHTML=h+'<section><h2>Créer ton joueur</h2><form onsubmit="startCareer();return false"><p><label>Prénom <input id="first-name" autocomplete="given-name" required maxlength="40" value="'+esc(playerDraft.first)+'" oninput="playerDraft.first=this.value"></label></p><p><label>Nom <input id="last-name" autocomplete="family-name" required maxlength="40" value="'+esc(playerDraft.last)+'" oninput="playerDraft.last=this.value"></label></p><p>16 ans</p>'+careerSetupHTML()+'<label>Club de départ <select id="club">'+poolsFor(playerDraft.level,startDistrict,true).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option data-pool="'+esc(pool.letter)+'">'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" type="submit">Commencer la carrière</button></p></form>'+(s.started?'<p><button onclick="exportSave()">Exporter la sauvegarde actuelle</button> <button onclick="go(\'Accueil\')">Revenir à ma carrière</button></p>':'')+'<small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
+h+='<small>'+esc(s.club)+' · '+names[s.level]+' · '+s.year+'/'+(s.year+1)+' · '+s.age+' ans</small><nav>'+['Accueil','Calendrier','Match','Classement','Compétitions','Rapports','Coupe','Effectifs','Progression','Transferts','Historique','Actualités','Sauvegarde','Nouvelle carrière'].map(t=>'<button class="'+(tab===t?'active':'')+'" onclick="go(\''+t+'\')">'+t+'</button>').join('')+'</nav>';
 let tile=(n,v)=>'<div class="tile"><small>'+n+'</small><b>'+v+'</b></div>',next=cupDue()?['Coupe de France',cupLabel(s.cup?.round??cupEntry(s.level))]:s.round<s.fixtures.length?(s.fixtures[s.round].find(p=>p.includes(s.club))||['Exempt']):null;
 if(tab==='Accueil')h+='<section><h2>'+esc(s.name)+' · '+playerPosition()+'</h2><div class="grid">'+tile('Général',gen())+tile('Confiance',s.rep)+tile('Niveau joueur',playerLevel())+tile('Buts',s.season.goals)+tile('Passes D.',s.season.assists)+tile('Matchs',s.season.apps)+'</div><p>'+ (s.injury?'Blessé · '+s.injury+' journées': 'Disponible')+'</p><p>Prochain match : '+(next?esc(next.join(' – ')):'Fin de saison')+'</p><button class="primary" onclick="'+(s.match?"go('Match')":next?'start()':"go('Transferts')")+'">'+(s.match?'Reprendre le match':next?'Jouer le match':'Bilan de saison')+'</button></section>';
 if(tab==='Calendrier')h+='<section><h2>Calendrier</h2>'+s.fixtures.map((r,i)=>{let p=r.find(p=>p.includes(s.club));return '<div class="row"><small>J'+(i+1)+'</small><span>'+esc(p?p.join(' – '):'Exempt')+'</span><span>'+(i<s.round?'✓':i===s.round?'À jouer':'')+'</span></div>'}).join('')+'</section>';
@@ -475,9 +475,9 @@ function canPromote(level){
   return level<frenchTopFlight&&(level!==2||Object.hasOwn(mediterraneanDistricts,s.district||'provence'));
 }
 let startDistrict='provence', catalogLevel=0, catalogDistrict='provence', catalogLetter='';
-function poolsFor(level,district){
+function poolsFor(level,district,reference=false){
   const area=competitionArea(level,district);
-  return competitionPools.filter(pool=>pool.level===level&&pool.district===area).map(currentPool);
+  return competitionPools.filter(pool=>pool.level===level&&pool.district===area).map(pool=>reference?pool:currentPool(pool));
 }
 function poolKey(pool){
   return [pool.level,pool.district,pool.letter].join('|');
@@ -697,6 +697,9 @@ function startCareer(){
     field.value=field.value.trim();
     if(!field.reportValidity())return;
   }
+  if(s.started&&!confirm('Remplacer ta carrière actuelle et repartir de zéro ?'))return;
+  s=fresh();
+  tab='Accueil';
   s.name=fields.map(field=>field.value).join(' ');
   s.position=playerDraft.position;
   s.level=playerDraft.level;
