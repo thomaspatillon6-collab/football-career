@@ -14,9 +14,16 @@ let s;try{s=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){s=fresh()}le
 function save(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){alert('Sauvegarde locale indisponible')}}
 function gen(){return Math.round(s.stats.reduce((a,b,i)=>a+b*[.25,.18,.18,.25,.02,.12][i],0))}
 function league(){const pool=getPool(s.level,s.club,s.district||'provence');s.poolLetter=pool?.letter;
-let clubs=[...new Set([s.club,...(pool?.clubs||groups[s.level])])];s.table=clubs.map((n,i)=>({n,p:0,j:0,w:0,d:0,l:0,gf:0,ga:0,power:base[s.level]+rnd(-5,5)}));let a=clubs.slice(),rounds=[];if(a.length%2)a.push(null);for(let i=0;i<a.length-1;i++){let pairs=[];for(let j=0;j<a.length/2;j++)if(a[j]&&a[a.length-1-j])pairs.push(i%2?[a[a.length-1-j],a[j]]:[a[j],a[a.length-1-j]]);rounds.push(pairs);a.splice(1,0,a.pop())}s.fixtures=rounds.concat(rounds.map(r=>r.map(([a,b])=>[b,a])));s.round=0;s.started=true;save()}
-function sorted(){return [...s.table].sort((a,b)=>b.p-a.p||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf)}
-function record(a,b,x,y){let A=s.table.find(t=>t.n===a),B=s.table.find(t=>t.n===b);for(let [t,g,h] of [[A,x,y],[B,y,x]]){t.j++;t.gf+=g;t.ga+=h;t.p+=g>h?3:g===h?1:0;t.w+=+(g>h);t.d+=+(g===h);t.l+=+(g<h)}}
+let clubs=[...new Set([s.club,...(pool?.clubs||groups[s.level])])];
+s.table=clubs.map(name=>standingRow(name,base[s.level]+rnd(-5,5)));
+s.fixtures=makeSchedule(clubs);s.round=0;s.started=true;save()}
+function standingRow(n,power){return {n,p:0,j:0,w:0,d:0,l:0,gf:0,ga:0,power}}
+function makeSchedule(clubs){
+let a=clubs.slice(),rounds=[];if(a.length%2)a.push(null);for(let i=0;i<a.length-1;i++){let pairs=[];for(let j=0;j<a.length/2;j++)if(a[j]&&a[a.length-1-j])pairs.push(i%2?[a[a.length-1-j],a[j]]:[a[j],a[a.length-1-j]]);rounds.push(pairs);a.splice(1,0,a.pop())}
+return rounds.concat(rounds.map(round=>round.map(([home,away])=>[away,home])));
+}
+function sorted(table=s.table){return [...table].sort((a,b)=>b.p-a.p||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf)}
+function record(a,b,x,y,table=s.table){let A=table.find(t=>t.n===a),B=table.find(t=>t.n===b);for(let [t,g,h] of [[A,x,y],[B,y,x]]){t.j++;t.gf+=g;t.ga+=h;t.p+=g>h?3:g===h?1:0;t.w+=+(g>h);t.d+=+(g===h);t.l+=+(g<h)}}
 function start(){if(s.match||s.round>=s.fixtures.length)return;let pair=s.fixtures[s.round].find(p=>p.includes(s.club));if(!pair){for(let [a,b] of s.fixtures[s.round]){let x=rnd(0,3),y=rnd(0,3);record(a,b,x,y);addReport([a,b],[x,y],null)}s.round++;save();render();return}let home=pair[0]===s.club;let opp=pair[home?1:0],chance=clamp(.52+(gen()-base[s.level])/25+(s.rep-50)/150,.12,.95),available=!s.injury,starter=available&&Math.random()<chance,sub=available&&!starter&&Math.random()<.75;s.match={pair,home,opp,min:0,score:[0,0],goals:0,assists:0,rating:6,minutes:0,on:starter?0:sub?rnd(55,75):99,off:starter&&Math.random()<.35?rnd(65,85):90,feed:[starter?'Tu es titulaire.':sub?'Tu commences sur le banc.':'Tu ne joueras pas ce match.']};paused=true;tab='Match';save();render()}
 function tick(draw=true){let m=s.match;if(!m)return;m.min++;let active=m.min>m.on&&m.min<=m.off;if(active)m.minutes++;let a=s.table.find(t=>t.n===m.pair[0]),b=s.table.find(t=>t.n===m.pair[1]);for(let i=0;i<2;i++){let own=i===(m.home?0:1),power=i===0?a.power-b.power:b.power-a.power;let prob=clamp(.014+power*.0008+(i===0?.003:0)+(own&&active?(gen()-base[s.level])*.0003:0),.004,.04);if(Math.random()<prob){m.score[i]++;let event='But de '+m.pair[i];let role='';if(own&&active){let r=Math.random();if(r<clamp(.22+(s.stats[1]-base[s.level])*.004,.08,.45)){m.goals++;role='scorer';m.rating+=.8;event='⚽ BUT DE '+s.name+' !'}else if(r<.48){m.assists++;role='assist';m.rating+=.5;event='Passe décisive de '+s.name+' !'}}(m.goalLog??=[]).push({min:m.min,side:i,role});m.feed.unshift(m.min+'′ '+event)}}if(active&&Math.random()<.06){let good=Math.random()<clamp(.5+(gen()-base[s.level])/80,.2,.85);m.rating+=good?.08:-.07;m.feed.unshift(m.min+'′ '+(good?'Dribble réussi, belle action sur le côté gauche.':'Ballon perdu sur le côté gauche.'))}if(m.min===m.on&&m.on>0)m.feed.unshift(m.min+'′ Entrée en jeu.');if(m.min===m.off&&m.off<90)m.feed.unshift(m.min+'′ Remplacement.');if(m.min>=90){finish();return}if(draw){save();render()}}
 const xpPerLevel=1000, levelReward=10, goalBonus=80, assistBonus=50;
@@ -77,7 +84,7 @@ function upgrade(i, amount){
 function loop(){clearInterval(timer);if(!paused&&s.match&&tab==='Match')timer=setInterval(()=>tick(),Math.max(25,1000/speed))}
 function go(t){tab=t;paused=true;render()}function quick(){paused=true;let m=s.match;while(s.match===m&&m)tick(false);render()}
 function exportSave(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));a.download='football-career.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}async function importSave(el){try{let x=JSON.parse(await el.files[0].text());if(x.version!==1||!Array.isArray(x.stats)||x.stats.length!==6||!Array.isArray(x.fixtures)||!Array.isArray(x.table))throw Error();s=x;paused=true;save();go('Accueil')}catch(e){alert('Sauvegarde invalide')}}
-function render(){let h='<header><h1>⚽ Football Career</h1><small>V1.9.1</small></header>';if(!s.started){document.getElementById('app').innerHTML=h+'<section><h2>Ta carrière commence ici</h2><p>Thomas Patillon · 16 ans · AG · District D3</p><p><label>District '+districtSelect(startDistrict,'startDistrict')+'</label></p><label>Club de départ <select id="club">'+poolsFor(0,startDistrict).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option>'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" onclick="startCareer()">Commencer la carrière</button></p><small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
+function render(){let h='<header><h1>⚽ Football Career</h1><small>V1.10</small></header>';if(!s.started){document.getElementById('app').innerHTML=h+'<section><h2>Ta carrière commence ici</h2><p>Thomas Patillon · 16 ans · AG · District D3</p><p><label>District '+districtSelect(startDistrict,'startDistrict')+'</label></p><label>Club de départ <select id="club">'+poolsFor(0,startDistrict).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option>'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" onclick="startCareer()">Commencer la carrière</button></p><small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
 h+='<small>'+esc(s.club)+' · '+names[s.level]+' · '+s.year+'/'+(s.year+1)+' · '+s.age+' ans</small><nav>'+['Accueil','Calendrier','Match','Classement','Rapports','Effectifs','Progression','Transferts','Historique','Actualités','Sauvegarde'].map(t=>'<button class="'+(tab===t?'active':'')+'" onclick="go(\''+t+'\')">'+t+'</button>').join('')+'</nav>';
 let tile=(n,v)=>'<div class="tile"><small>'+n+'</small><b>'+v+'</b></div>',next=s.round<s.fixtures.length?(s.fixtures[s.round].find(p=>p.includes(s.club))||['Exempt']):null;
 if(tab==='Accueil')h+='<section><h2>'+esc(s.name)+' · AG</h2><div class="grid">'+tile('Général',gen())+tile('Confiance',s.rep)+tile('Niveau joueur',playerLevel())+tile('Buts',s.season.goals)+tile('Passes D.',s.season.assists)+tile('Matchs',s.season.apps)+'</div><p>'+ (s.injury?'Blessé · '+s.injury+' journées': 'Disponible')+'</p><p>Prochain match : '+(next?esc(next.join(' – ')):'Fin de saison')+'</p><button class="primary" onclick="'+(s.match?"go('Match')":next?'start()':"go('Transferts')")+'">'+(s.match?'Reprendre le match':next?'Jouer le match':'Bilan de saison')+'</button></section>';
@@ -175,7 +182,7 @@ const amateurPools=[
   {"level":3,"district":"mediterranee","letter":"B","clubs":["Fc Etoile Huveaune","Gap Foot 05","Riviera FC 2","Et.S. Milloise","U.S. Pegomas","Efc Seynois Et. S","As Fontonne Ant","O. De Barbentane","Sp.C. Montfavet","AC Vedène Le Pontet 2","Usmd","AC Arles 2"],"source":"https://thefootdata.com/competitions/regional-3?organisme=mediterranee&poule=1-2&saison=2026"}
 ];
 const districts={provence:'Provence',var:'Var',alpes:'Alpes','cote-d-azur':"Côte d’Azur",'grand-vaucluse':'Grand Vaucluse',mediterranee:'Ligue Méditerranée'};
-let startDistrict='provence', catalogLevel=0, catalogDistrict='provence';
+let startDistrict='provence', catalogLevel=0, catalogDistrict='provence', catalogLetter='';
 function poolsFor(level,district){
   return amateurPools.filter(pool=>pool.level===level&&pool.district===(level<3?district:'mediterranee'));
 }
@@ -189,14 +196,42 @@ function startCareer(){
   league();
   render();
 }
+function poolStandings(pool){
+  const district=s.level<3?(s.district||'provence'):'mediterranee';
+  const poolLetter=s.poolLetter??getPool(s.level,s.club,district)?.letter;
+  if(pool.level===s.level&&pool.district===district&&pool.letter===poolLetter){
+    return {table:sorted(),days:s.round,live:true};
+  }
+  const seed=[s.year,pool.level,pool.district,pool.letter].join('|');
+  const schedule=makeSchedule(pool.clubs);
+  const days=s.round>=s.fixtures.length?schedule.length:Math.min(s.round,schedule.length);
+  const table=pool.clubs.map(name=>standingRow(name,hash(seed+'|'+name)%11));
+  function goals(key){
+    const sample=hash(key)/4294967296;
+    return [.25,.58,.82,.94,.985].filter(cutoff=>sample>=cutoff).length;
+  }
+  for(let day=0;day<days;day++){
+    for(const [home,away] of schedule[day]){
+      const key=[seed,day,home,away].join('|');
+      record(home,away,goals(key+'|domicile'),goals(key+'|extérieur'),table);
+    }
+  }
+  return {table:sorted(table),days,live:false};
+}
 function catalogHTML(){
   const pools=amateurPools.filter(pool=>pool.level===catalogLevel&&pool.district===(catalogLevel<3?catalogDistrict:'mediterranee'));
-  return '<section><h2>Poules 2026–2027</h2><label>Division <select onchange="catalogLevel=+this.value;render()">'+
+  const pool=pools.find(item=>item.letter===catalogLetter)||pools[0];
+  const {table,days,live}=poolStandings(pool);
+  return '<section><h2>Autres championnats</h2><label>Division <select onchange="catalogLevel=+this.value;render()">'+
     names.slice(0,6).map((name,i)=>'<option value="'+i+'" '+(i===catalogLevel?'selected':'')+'>'+name+'</option>').join('')+
-    '</select></label> '+(catalogLevel<3?'<label>District '+districtSelect(catalogDistrict,'catalogDistrict')+'</label>':'')+
-    pools.map(pool=>'<details><summary>'+(pool.letter==='Unique'?'Poule unique':'Poule '+pool.letter)+' · '+pool.clubs.length+' équipes'+
-      '</summary><ul>'+pool.clubs.map(club=>'<li>'+esc(club)+'</li>').join('')+
-      '</ul><p><a href="'+esc(pool.source)+'" target="_blank" rel="noopener">Source</a></p></details>').join('')+'</section>';
+    '</select></label> '+(catalogLevel<3?'<label>District '+districtSelect(catalogDistrict,'catalogDistrict')+'</label> ':'')+
+    '<label>Poule <select onchange="catalogLetter=this.value;render()">'+pools.map(item=>
+      '<option value="'+item.letter+'" '+(pool===item?'selected':'')+'>'+item.letter+'</option>').join('')+'</select></label>'+
+    '<p><small>Saison '+s.year+'–'+(s.year+1)+' · '+days+' journées · '+(live?'Ta poule':'Résultats simulés')+'</small></p>'+
+    '<table><thead><tr><th>#</th><th>Club</th><th>J</th><th>G</th><th>N</th><th>P</th><th>Diff</th><th>Pts</th></tr></thead><tbody>'+
+    table.map((team,i)=>'<tr class="'+(live&&team.n===s.club?'me':'')+'"><td>'+(i+1)+'</td><td>'+esc(team.n)+'</td><td>'+
+      team.j+'</td><td>'+team.w+'</td><td>'+team.d+'</td><td>'+team.l+'</td><td>'+(team.gf-team.ga)+'</td><td>'+team.p+'</td></tr>').join('')+
+    '</tbody></table><p><a href="'+esc(pool.source)+'" target="_blank" rel="noopener">Composition de référence 2026–2027</a></p></section>';
 }
 function districtSelect(selected,field){
   return '<select onchange="'+field+'=this.value;render()">'+Object.entries(districts).filter(([id])=>id!=='mediterranee').map(([id,name])=>
