@@ -6,14 +6,14 @@
 .match-sheet h3{margin:4px 0 8px;overflow-wrap:anywhere}
 .match-sheet th:not(:first-child),.match-sheet td:not(:first-child){text-align:center;white-space:nowrap}
 .match-sheet td:first-child{overflow-wrap:anywhere}
-</style></head><body><main id="app"></main><script>
+</style></head><body><main id="app"></main><script src="district-pools-2026.js"></script><script>
 const KEY='football-career-v1',names=['District D3','District D2','District D1','Régional 3','Régional 2','Régional 1','National 2','National 1','Ligue 3','Ligue 2','Ligue 1'],base=[40,44,48,51,54,57,59,62,64,67,75],groups=[['Vitrolles','Gignac-la-Nerthe','Marignane','Saint-Victoret','Châteauneuf-les-Martigues','Berre','Rognac','Port-de-Bouc','Fos-sur-Mer','Istres'],['Vitrolles','Marignane','Martigues','Istres','Salon','Aubagne','Arles','Gardanne','Les Pennes-Mirabeau','Miramas'],['Marignane','Martigues','Istres','Aubagne','Arles','Cassis','La Ciotat','Gardanne','Salon','Fos-sur-Mer'],['Marignane','Martigues','Istres','Aubagne','Arles','Cannes','Grasse','Fréjus','Hyères','Toulon'],['Istres','Aubagne','Arles','Cannes','Grasse','Fréjus','Hyères','Toulon','Nice B','Marseille B'],['Istres','Aubagne','Cannes','Grasse','Fréjus','Hyères','Toulon','Nice B','Marseille B','Monaco B'],['Marseille B','Nice B','Cannes','Grasse','Istres','Toulon','Agde','Alès','Fos','Rousset'],['Cannes','Grasse','Toulon','Hyères','Fréjus','Istres','Alès','Le Puy','Andrézieux','Rumilly'],['Aubagne','Martigues','Nîmes','Sochaux','Rouen','Dijon','Orléans','Versailles','Nancy','Valenciennes'],['Ajaccio','Bastia','Grenoble','Amiens','Pau','Rodez','Guingamp','Laval','Troyes','Clermont'],['Marseille','Paris SG','Monaco','Lyon','Lille','Nice','Rennes','Lens','Strasbourg','Nantes','Toulouse','Brest','Auxerre','Angers','Le Havre','Lorient','Metz','Paris FC']];
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function fresh(club='Vitrolles'){return {version:1,name:'Thomas Patillon',age:16,year:2027,level:0,club,stats:[58,39,43,51,25,40],attributePoints:0,careerXP:0,money:0,rep:25,round:0,career:{apps:0,goals:0,assists:0},season:{apps:0,goals:0,assists:0,minutes:0,rating:0},history:[],news:['Bienvenue en équipe senior.'],offers:[],match:null,table:[],fixtures:[],injury:0,started:false}}
 let s;try{s=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){s=fresh()}let tab='Accueil',timer=null,paused=true,speed=5;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){alert('Sauvegarde locale indisponible')}}
 function gen(){return Math.round(s.stats.reduce((a,b,i)=>a+b*[.25,.18,.18,.25,.02,.12][i],0))}
-function league(){const pool=getPool(s.level,s.club,s.district||'provence');s.poolLetter=pool?.letter;
+function league(preferredLetter){const district=s.district||'provence';const pool=poolsFor(s.level,district).find(item=>item.letter===preferredLetter&&item.clubs.includes(s.club))??getPool(s.level,s.club,district);s.poolLetter=pool?.letter;
 let clubs=[...new Set([s.club,...(pool?.clubs||groups[s.level])])];
 if(s.level>=6&&pool&&clubs.length>pool.clubs.length)clubs.splice(1+hash(s.club)%pool.clubs.length,1);
 s.table=clubs.map(name=>standingRow(name,clubStrength(name,s.level)));
@@ -45,9 +45,9 @@ function awardMatchXP(match,note){
   return {performance,goals,assists,total,earned,level:playerLevel(),rewardUnit:"points"};
 }
 function finish(){let m=s.match;record(...m.pair,...m.score);for(let [a,b] of s.fixtures[s.round])if(a!==m.pair[0]||b!==m.pair[1]){let diff=clubStrength(a,s.level)-clubStrength(b,s.level);let goals=()=>Array.from({length:90},()=>Math.random()).filter(v=>v<.014).length;let x=goals()+ +(diff>5&&Math.random()<.5),y=goals()+ +(diff< -5&&Math.random()<.5);record(a,b,x,y);addReport([a,b],[x,y],null)}let note=clamp(m.rating,4,10);m.xpAward=awardMatchXP(m,note);if(m.minutes){for(let t of [s.season,s.career]){t.apps++;t.goals+=m.goals;t.assists+=m.assists}s.season.minutes+=m.minutes;s.season.rating+=note;s.rep=clamp(s.rep+(note>=6.5?2:-1),0,100)}s.money+=s.level>=8?Math.round([0,0,0,0,0,0,0,0,250,650,2500][s.level]):0;if(s.injury)s.injury--;else if(m.minutes&&Math.random()<.025){s.injury=rnd(1,3);s.news.unshift('Blessure : '+s.injury+' journées indisponible.')}s.history.unshift({year:s.year,round:s.round+1,opp:m.opp,score:m.score.join(' - '),home:m.home,goals:m.goals,assists:m.assists,note:m.minutes?note.toFixed(1):'—',minutes:m.minutes});s.news.unshift('J'+(s.round+1)+' : '+m.pair.join(' / ')+' '+m.score.join('-'));addReport(m.pair,m.score,m);selectedReport=0;s.round++;s.match=null;paused=true;tab='Rapports';if(s.round%5===0||s.round===s.fixtures.length)offers();save();render()}
-function offers(){if(s.level<10&&s.season.apps>=3&&gen()>=base[s.level+1]-5&&s.season.rating/s.season.apps>=6.4){let l=s.level+1;const clubs=poolsFor(l,s.district||'provence').flatMap(pool=>pool.clubs);const candidates=clubs.length?clubs:groups[l];s.offers=[{level:l,club:candidates[rnd(0,candidates.length-1)]}];s.news.unshift('Un club de '+names[l]+' s’intéresse à toi.')}}function divisionAfterSeason(place, clubs, division=s.level){
+function offers(){if(canPromote(s.level)&&s.season.apps>=3&&gen()>=base[s.level+1]-5&&s.season.rating/s.season.apps>=6.4){let l=s.level+1;const clubs=poolsFor(l,s.district||'provence').flatMap(pool=>pool.clubs);const candidates=clubs.length?clubs:groups[l];s.offers=[{level:l,club:candidates[rnd(0,candidates.length-1)]}];s.news.unshift('Un club de '+names[l]+' s’intéresse à toi.')}}function divisionAfterSeason(place, clubs, division=s.level){
   if(place<0)return division;
-  if(place<2&&division<names.length-1)return division+1;
+  if(place<2&&canPromote(division))return division+1;
   if(place>=clubs-2&&division>0)return division-1;
   return division;
 }
@@ -85,13 +85,13 @@ function upgrade(i, amount){
 function loop(){clearInterval(timer);if(!paused&&s.match&&tab==='Match')timer=setInterval(()=>tick(),Math.max(25,1000/speed))}
 function go(t){tab=t;paused=true;render()}function quick(){paused=true;let m=s.match;while(s.match===m&&m)tick(false);render()}
 function exportSave(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));a.download='football-career.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}async function importSave(el){try{let x=JSON.parse(await el.files[0].text());if(x.version!==1||!Array.isArray(x.stats)||x.stats.length!==6||!Array.isArray(x.fixtures)||!Array.isArray(x.table))throw Error();s=x;paused=true;save();go('Accueil')}catch(e){alert('Sauvegarde invalide')}}
-function render(){let h='<header><h1>⚽ Football Career</h1><small>V1.13</small></header>';if(!s.started){document.getElementById('app').innerHTML=h+'<section><h2>Ta carrière commence ici</h2><p>Thomas Patillon · 16 ans · AG · District D3</p><p><label>District '+districtSelect(startDistrict,'startDistrict')+'</label></p><label>Club de départ <select id="club">'+poolsFor(0,startDistrict).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option>'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" onclick="startCareer()">Commencer la carrière</button></p><small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
+function render(){let h='<header><h1>⚽ Football Career</h1><small>V1.14</small></header>';if(!s.started){document.getElementById('app').innerHTML=h+'<section><h2>Ta carrière commence ici</h2><p>Thomas Patillon · 16 ans · AG · District D3</p><p><label>District '+districtSelect(startDistrict,'startDistrict')+'</label></p><label>Club de départ <select id="club">'+poolsFor(0,startDistrict).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option data-pool="'+esc(pool.letter)+'">'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" onclick="startCareer()">Commencer la carrière</button></p><small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
 h+='<small>'+esc(s.club)+' · '+names[s.level]+' · '+s.year+'/'+(s.year+1)+' · '+s.age+' ans</small><nav>'+['Accueil','Calendrier','Match','Classement','Rapports','Effectifs','Progression','Transferts','Historique','Actualités','Sauvegarde'].map(t=>'<button class="'+(tab===t?'active':'')+'" onclick="go(\''+t+'\')">'+t+'</button>').join('')+'</nav>';
 let tile=(n,v)=>'<div class="tile"><small>'+n+'</small><b>'+v+'</b></div>',next=s.round<s.fixtures.length?(s.fixtures[s.round].find(p=>p.includes(s.club))||['Exempt']):null;
 if(tab==='Accueil')h+='<section><h2>'+esc(s.name)+' · AG</h2><div class="grid">'+tile('Général',gen())+tile('Confiance',s.rep)+tile('Niveau joueur',playerLevel())+tile('Buts',s.season.goals)+tile('Passes D.',s.season.assists)+tile('Matchs',s.season.apps)+'</div><p>'+ (s.injury?'Blessé · '+s.injury+' journées': 'Disponible')+'</p><p>Prochain match : '+(next?esc(next.join(' – ')):'Fin de saison')+'</p><button class="primary" onclick="'+(s.match?"go('Match')":next?'start()':"go('Transferts')")+'">'+(s.match?'Reprendre le match':next?'Jouer le match':'Bilan de saison')+'</button></section>';
 if(tab==='Calendrier')h+='<section><h2>Calendrier</h2>'+s.fixtures.map((r,i)=>{let p=r.find(p=>p.includes(s.club));return '<div class="row"><small>J'+(i+1)+'</small><span>'+esc(p?p.join(' – '):'Exempt')+'</span><span>'+(i<s.round?'✓':i===s.round?'À jouer':'')+'</span></div>'}).join('')+'</section>';
 if(tab==='Match'){let m=s.match;if(!m)h+='<section><h2>Aucun match en cours</h2><button onclick="'+(next?'start()':"go('Transferts')")+'">'+(next?'Jouer le prochain match':'Fin de saison')+'</button></section>';else{h+='<section><small>'+m.min+'′ · '+(paused?'PAUSE':'EN DIRECT')+'</small><div class="row"><b>'+esc(m.pair[0])+'</b><b>'+esc(m.pair[1])+'</b></div><div class="score">'+m.score.join(' – ')+'</div><svg class="pitch" viewBox="0 0 320 180"><g fill="none" stroke="#fff" opacity=".8"><rect x="10" y="10" width="300" height="160"/><path d="M160 10V170M10 45H55V135H10M310 45H265V135H310"/><circle cx="160" cy="90" r="25"/></g>'+Array.from({length:22},(_,i)=>'<circle cx="'+(i<11?30+(i%4)*30:290-(i%4)*30)+'" cy="'+(22+(i%5)*32)+'" r="5" fill="'+(i===2?'#eaff55':i<11?'#e6f4ff':'#e56a69')+'"/>').join('')+'</svg><div class="grid">'+tile('Note',m.rating.toFixed(1))+tile('Buts',m.goals)+tile('Passes D.',m.assists)+tile('Minutes',m.minutes)+'</div><p><button onclick="paused=!paused;render()">'+(paused?'▶ Reprendre':'⏸ Pause')+'</button> <select onchange="speed=+this.value;loop()">'+[1,2,5,10,20].map(v=>'<option '+(v===speed?'selected':'')+' value="'+v+'">×'+v+'</option>').join('')+'</select> <button onclick="quick()">Simuler</button></p><div class="feed">'+m.feed.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div></section>'}}
-if(tab==='Classement')h+='<section><h2>'+names[s.level]+(s.poolLetter&&s.poolLetter!=='Unique'?' · Poule '+s.poolLetter:'')+'</h2><p><small>'+[s.level<names.length-1?'↑ Les deux premiers montent':'',s.level>0?'↓ Les deux derniers descendent':''].filter(Boolean).join(' · ')+'</small></p><table><tr><th>#</th><th>Club</th><th>J</th><th>G</th><th>N</th><th>P</th><th>Diff</th><th>Pts</th></tr>'+sorted().map((t,i)=>'<tr class="'+(t.n===s.club?'me':'')+'"><td>'+(i+1)+(divisionAfterSeason(i,s.table.length)>s.level?' ↑':divisionAfterSeason(i,s.table.length)<s.level?' ↓':'')+'</td><td>'+esc(t.n)+'</td><td>'+t.j+'</td><td>'+t.w+'</td><td>'+t.d+'</td><td>'+t.l+'</td><td>'+(t.gf-t.ga)+'</td><td>'+t.p+'</td></tr>').join('')+'</table></section>'+catalogHTML();
+if(tab==='Classement')h+='<section><h2>'+names[s.level]+(s.poolLetter&&s.poolLetter!=='Unique'?' · Poule '+s.poolLetter:'')+'</h2><p><small>'+[canPromote(s.level)?'↑ Les deux premiers montent':s.level===2?'Les divisions régionales de ce district restent à intégrer':'',s.level>0?'↓ Les deux derniers descendent':''].filter(Boolean).join(' · ')+'</small></p><table><tr><th>#</th><th>Club</th><th>J</th><th>G</th><th>N</th><th>P</th><th>Diff</th><th>Pts</th></tr>'+sorted().map((t,i)=>'<tr class="'+(t.n===s.club?'me':'')+'"><td>'+(i+1)+(divisionAfterSeason(i,s.table.length)>s.level?' ↑':divisionAfterSeason(i,s.table.length)<s.level?' ↓':'')+'</td><td>'+esc(t.n)+'</td><td>'+t.j+'</td><td>'+t.w+'</td><td>'+t.d+'</td><td>'+t.l+'</td><td>'+(t.gf-t.ga)+'</td><td>'+t.p+'</td></tr>').join('')+'</table></section>'+catalogHTML();
 if(tab==='Progression')h+='<section><h2>Niveau joueur '+playerLevel()+'</h2><p>'+((s.careerXP??0)%xpPerLevel)+' / '+xpPerLevel+' XP vers le niveau suivant · <b>'+availablePoints()+' points à répartir</b></p><div class="bar"><i style="width:'+(((s.careerXP??0)%xpPerLevel)/10)+'%"></i></div><details><summary>Barème des XP de match</summary><ul>'+matchXPScale.map(([minimum,xp])=>'<li>'+(minimum?'Note ≥ '+minimum+'/10':'Note inférieure à 5/10')+' · '+xp+' XP</li>').join('')+'</ul><p>But +'+goalBonus+' XP · Passe décisive +'+assistBonus+' XP · Niveau franchi +'+levelReward+' points d’attribut.</p></details><h3>Caractéristiques</h3>'+['Vitesse','Tirs','Passes','Dribbles','Défense','Physique'].map((n,i)=>{const controls=[1,5,10].map(amount=>'<button aria-label="'+n+' +'+amount+'" '+(availablePoints()<amount||s.stats[i]+amount>99?'disabled':'')+' onclick="upgrade('+i+','+amount+')">+'+amount+'</button>').join(' ');return '<div class="row"><b>'+n+' · '+s.stats[i]+'</b><div>'+controls+'</div></div><div class="bar"><i style="width:'+s.stats[i]+'%"></i></div>'}).join('')+'</section>';
 if(tab==='Transferts'){const outcome=next?null:seasonOutcome();h+='<section><h2>Offres de clubs</h2><p>Les transferts se font à la fin de saison.</p>'+ (s.offers.length?s.offers.map((o,i)=>'<p>'+esc(o.club)+' · '+names[o.level]+' <button '+(next?'disabled':'')+' onclick="nextSeason('+i+')">Signer</button></p>').join(''):'<p>Aucune offre pour le moment.</p>')+(outcome?'<p><b>'+outcome.status+' en '+names[outcome.division]+'</b> · '+esc(s.club)+' termine '+(outcome.place+1)+'e.</p><button onclick="nextSeason()">Rester au club · Saison suivante</button>':'')+'</section>';}
 if(tab==='Historique')h+='<section><h2>Carrière</h2><div class="grid">'+tile('Matchs',s.career.apps)+tile('Buts',s.career.goals)+tile('Passes D.',s.career.assists)+'</div>'+s.history.map(x=>'<p>'+x.year+' · J'+x.round+' · '+esc(x.opp)+' · '+x.score+' · Note '+x.note+' · '+x.goals+' B / '+x.assists+' PD</p>').join('')+'</section>';
@@ -149,6 +149,7 @@ function clubStrength(club,level){
   const pro=clubProfile(club,level);
   if(pro)return pro.reference;
   const pool=competitionPools.find(item=>item.level===level&&item.clubs.includes(club));
+  if(pool?.ranked===false)return base[level]+hash(club+'|'+pool.district)%7-3;
   const rank=pool?.clubs.indexOf(club)??-1;
   return base[level]+(rank<0?0:Math.round(5-10*rank/Math.max(1,pool.clubs.length-1)));
 }
@@ -295,7 +296,12 @@ const competitionPools=[
   {"level":9,"letter":"Unique","district":"france","clubs":["AS Saint-Étienne","AS Nancy Lorraine","Montpellier HSC","Stade de Reims","FC Metz","USL Dunkerque","Red Star FC","FC Annecy","Pau FC","Dijon FCO","EA Guingamp","Rodez Aveyron Football","FC Nantes","US Boulogne CO","Stade Lavallois MFC","FC Sochaux-Montbéliard","Clermont Foot 63","Grenoble Foot 38"],"source":"https://ligue1.com/fr/articles/l1_article_5281-saison-26-27-le-calendrier-des-matchs-de-ligue-2-bkt"},
   {"level":10,"letter":"Unique","district":"france","clubs":["Paris Saint-Germain","Olympique de Marseille","Paris FC","Olympique Lyonnais","AS Monaco","LOSC Lille","Stade Brestois 29","OGC Nice","Stade Rennais","FC Lorient","RC Lens","Toulouse FC","Le Mans FC","RC Strasbourg","AJ Auxerre","ESTAC Troyes","Angers SCO","Le Havre AC"],"source":"https://ligue1.com/fr/articles/l1_article_5284-ligue-1-mcdonald-s-le-calendrier-de-la-saison-26-27"}
 ];
-const districts={provence:'Provence',var:'Var',alpes:'Alpes','cote-d-azur':"Côte d’Azur",'grand-vaucluse':'Grand Vaucluse',mediterranee:'Ligue Méditerranée'};
+const mediterraneanDistricts={provence:'Provence',var:'Var',alpes:'Alpes','cote-d-azur':"Côte d’Azur",'grand-vaucluse':'Grand Vaucluse'};
+const districtImport=globalThis.footballDistricts2026??{districts:{},pools:[]};
+competitionPools.push(...districtImport.pools);
+function canPromote(level){
+  return level<names.length-1&&(level!==2||Object.hasOwn(mediterraneanDistricts,s.district||'provence'));
+}
 let startDistrict='provence', catalogLevel=0, catalogDistrict='provence', catalogLetter='';
 function poolsFor(level,district){
   const area=level<3?district:level<6?'mediterranee':'france';
@@ -309,8 +315,9 @@ function getPool(level,club,district){
 }
 function startCareer(){
   s.district=startDistrict;
-  s.club=document.getElementById('club').value;
-  league();
+  const select=document.getElementById('club');
+  s.club=select.value;
+  league(select.selectedOptions[0]?.dataset.pool);
   render();
 }
 function poolStandings(pool){
@@ -374,8 +381,14 @@ function catalogHTML(){
     '</tbody></table><p><a href="'+esc(pool.source)+'" target="_blank" rel="noopener">Composition de référence 2026–2027</a></p></section>';
 }
 function districtSelect(selected,field){
-  return '<select onchange="'+field+'=this.value;render()">'+Object.entries(districts).filter(([id])=>id!=='mediterranee').map(([id,name])=>
-    '<option value="'+id+'" '+(id===selected?'selected':'')+'>'+name+'</option>').join('')+'</select>';
+  const byLeague=new Map([['Méditerranée',Object.entries(mediterraneanDistricts)]]);
+  for(const [id,[name,league]] of Object.entries(districtImport.districts)){
+    if(!byLeague.has(league))byLeague.set(league,[]);
+    byLeague.get(league).push([id,name]);
+  }
+  return '<select onchange="'+field+'=this.value;render()">'+[...byLeague].map(([league,entries])=>
+    '<optgroup label="'+esc(league)+'">'+entries.map(([id,name])=>
+      '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
 render();
