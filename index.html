@@ -354,7 +354,7 @@ function seasonReviewHTML(){
   const scorerRank=scored?1+rows.filter(row=>row.goals>scored).length:0;
   const bonuses=seasonBonusAmounts(outcome), matches=seasonMatchBonuses(), end=bonuses.topScorer+bonuses.promotion;
   const lastCup=s.cup?.history?.at(-1);
-  const france=s.level>frenchTopFlight?'Non engagé':s.cup?.outcome??'Aucun résultat enregistré';
+  const france=s.level>frenchTopFlight?'Non engagé':cupResult(s.cup)??'Aucun résultat enregistré';
   const final=cup=>cup?(' · '+cup.pair.join(' – ')+' · '+cup.score.join(' – ')+(cup.penalties?' · TAB '+cup.penalties.join(' – '):'')):'';
   return '<section><h2>Bilan de saison '+s.year+'–'+(s.year+1)+'</h2><h3>Championnat</h3><p><b>'+esc(s.club)+' · '+(outcome.place+1)+'e · '+(table[outcome.place]?.p??0)+' points</b> · '+outcome.status+'</p>'+
     '<details><summary>Classement final complet</summary>'+competitionStandings(table)+'</details>'+
@@ -856,10 +856,24 @@ function careerSetupHTML(){
     names.map((name,i)=>'<option value="'+i+'" '+(i===level?'selected':'')+'>'+name+'</option>').join('')+
     '</select></label></p>'+(level<3?'<p><label>District '+districtSelect(startDistrict,'startDistrict')+'</label></p>':'');
 }
-const cupRounds=['','1er tour','2e tour','3e tour','4e tour','5e tour','6e tour','7e tour','8e tour','32es de finale','16es de finale','8es de finale','Quarts de finale','Demi-finales','Finale'];
+const cupRounds=['','8192es de finale','4096es de finale','2048es de finale','1024es de finale','512es de finale','256es de finale','128es de finale','64es de finale','32es de finale','16es de finale','8es de finale','Quarts de finale','Demi-finales','Finale'];
+const cupEarlyRounds=[-2,-1];
+const cupStages=[...cupEarlyRounds,...Array.from({length:14},(_,index)=>index+1)];
+const cupDivisionEntries=[-2,-1,1,2,3,4,5,6,7,8,9];
 const cupDates=[0,0,.03,.10,.17,.24,.31,.38,.45,.52,.62,.70,.78,.87,.95];
-function cupLabel(round){return cupRounds[round]}
-function cupEntry(level){return [1,1,1,2,2,3,3,4,5,7,9][level]}
+function cupLabel(round){
+  return round<0?(round===-2?'32768es':'16384es')+' de finale':cupRounds[round];
+}
+function cupEntry(level){
+  const entries=s.cup&&!s.cup.separateDivisions?[1,1,1,2,2,3,3,4,5,7,9]:cupDivisionEntries;
+  return entries[level];
+}
+function cupResult(cup){
+  return cup?.outcome?.startsWith('Éliminé')?'Éliminé · '+cupLabel(cup.round):cup?.outcome;
+}
+function advanceCup(cup){
+  cup.round=cupStages[cupStages.indexOf(cup.round)+1];
+}
 function matchLevel(match,side){return match.levels?.[side]??s.level}
 function startingLineupAverage(match,side){
   const level=matchLevel(match,side);
@@ -885,7 +899,7 @@ function matchTeamHTML(match,side){
 function cupDue(){
   if(!s.started||s.level>frenchTopFlight||s.cup?.outcome)return false;
   const round=s.cup?.round??cupEntry(s.level);
-  return s.round>=Math.min(s.fixtures.length-1,Math.floor(s.fixtures.length*cupDates[round]));
+  return s.round>=Math.min(s.fixtures.length-1,Math.floor(s.fixtures.length*(round<0?0:cupDates[round])));
 }
 function cupEntrants(){
   const clubs=new Map();
@@ -898,7 +912,7 @@ function cupEntrants(){
     }
   }
   clubs.set(s.club,[s.club,s.level,s.district||'provence']);
-  const rounds=Array.from({length:15},()=>[]);
+  const rounds=Object.fromEntries(cupStages.map(round=>[round,[]]));
   for(const team of clubs.values())rounds[cupEntry(team[1])].push(team);
   return rounds;
 }
@@ -911,7 +925,10 @@ function cupDraw(cup,round,entrants){
   let desired=32;
   if(round<9){
     desired=64;
-    for(let i=9;i>round;i--)desired=Math.max(1,(desired-entrants[i].length)*(i===round+1?1:2));
+    const laterRounds=cupStages.slice(cupStages.indexOf(round)+1,cupStages.indexOf(9)+1);
+    for(let i=laterRounds.length-1;i>=0;i--){
+      desired=Math.max(1,(desired-entrants[laterRounds[i]].length)*(i===0?1:2));
+    }
   }else desired=2**(14-round);
   desired=Math.min(desired,pool.length-Number(!!own&&pool.length>1));
   const games=Math.min(Math.floor(pool.length/2),Math.max(pool.length-desired,0));
@@ -949,16 +966,16 @@ function cupDraw(cup,round,entrants){
 }
 function startCup(){
   const entry=cupEntry(s.level), entrants=cupEntrants();
-  const cup=s.cup??={round:entry,qualified:[],history:[]};
+  const cup=s.cup??={round:entry,qualified:[],history:[],separateDivisions:true};
   if(!cup.pending){
     if(cup.round===entry&&!cup.history.length){
-      for(let round=1;round<entry;round++)cupDraw(cup,round,entrants);
+      for(const round of cupStages.slice(0,cupStages.indexOf(entry)))cupDraw(cup,round,entrants);
     }
     cupDraw(cup,cup.round,entrants);
   }
   if(!cup.pending){
     if(cup.round===14)cup.outcome='Vainqueur';
-    else cup.round++;
+    else advanceCup(cup);
     save();render();return;
   }
   openMatch(cup.pending.map(team=>team[0]),cup.round,cup.pending.map(team=>team[1]));
@@ -978,7 +995,7 @@ function finishCup(match){
   cup.history.push({round:cup.round,pair:match.pair,score:match.score,penalties:match.penalties,won});
   if(!won)cup.outcome='Éliminé · '+cupLabel(cup.round);
   else if(cup.round===14)cup.outcome='Vainqueur de la Coupe de France';
-  else cup.round++;
+  else advanceCup(cup);
   delete cup.pending;
   if(cup.round===14&&cup.outcome?.startsWith('Vainqueur'))delete cup.qualified;
   recordPerformance(match);
@@ -988,7 +1005,7 @@ function finishCup(match){
 function cupHTML(){
   if(s.level>frenchTopFlight)return '<section><h2>Coupe de France</h2><p>Cette compétition est réservée aux clubs de France.</p></section>';
   const cup=s.cup;
-  return '<section><h2>Coupe de France</h2><p>'+esc(cup?.outcome??('Prochain tour · '+cupLabel(cup?.round??cupEntry(s.level))))+'</p>'+
+  return '<section><h2>Coupe de France</h2><p>'+esc(cupResult(cup)??('Prochain tour · '+cupLabel(cup?.round??cupEntry(s.level))))+'</p>'+
     (cupDue()||s.match?.cupRound?'<button onclick="s.match?go(\'Match\'):start()">Jouer le match de coupe</button>':'')+
     (cup?.history??[]).map(game=>'<p>'+cupLabel(game.round)+' · '+esc(game.pair.join(' – '))+' · '+game.score.join(' – ')+
       (game.penalties?' · TAB '+game.penalties.join(' – '):'')+' · '+(game.won?'Victoire':'Défaite')+'</p>').join('')+'</section>';
@@ -1300,7 +1317,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.41';
+const gameVersion='1.42';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
