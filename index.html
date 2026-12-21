@@ -25,7 +25,7 @@ return rounds.concat(rounds.map(round=>round.map(([home,away])=>[away,home])));
 }
 function sorted(table=s.table){return [...table].sort((a,b)=>b.p-a.p||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf)}
 function record(a,b,x,y,table=s.table){let A=table.find(t=>t.n===a),B=table.find(t=>t.n===b);for(let [t,g,h] of [[A,x,y],[B,y,x]]){t.j++;t.gf+=g;t.ga+=h;t.p+=g>h?3:g===h?1:0;t.w+=+(g>h);t.d+=+(g===h);t.l+=+(g<h)}}
-function start(){if(s.match||s.round>=s.fixtures.length)return;let pair=s.fixtures[s.round].find(p=>p.includes(s.club));if(!pair){for(let [a,b] of s.fixtures[s.round]){let x=rnd(0,3),y=rnd(0,3);record(a,b,x,y);addReport([a,b],[x,y],null)}s.round++;save();render();return}let home=pair[0]===s.club;let opp=pair[home?1:0],chance=clamp(.52+(gen()-base[s.level])/25+(s.rep-50)/150,.12,.95),available=!s.injury,starter=available&&Math.random()<chance,sub=available&&!starter&&Math.random()<.75;s.match={pair,home,opp,min:0,score:[0,0],goals:0,assists:0,rating:6,minutes:0,on:starter?0:sub?rnd(55,75):99,off:starter&&Math.random()<.35?rnd(65,85):90,feed:[starter?'Tu es titulaire.':sub?'Tu commences sur le banc.':'Tu ne joueras pas ce match.']};paused=true;tab='Match';save();render()}
+function start(){if(s.match||s.round>=s.fixtures.length)return;let pair=s.fixtures[s.round].find(p=>p.includes(s.club));if(!pair){for(let [a,b] of s.fixtures[s.round]){let x=rnd(0,3),y=rnd(0,3);record(a,b,x,y);addReport([a,b],[x,y],null)}s.round++;save();render();return}let home=pair[0]===s.club;let opp=pair[home?1:0],available=!s.injury,starter=available&&gen()>=leftWingRating(s.club,s.level),sub=available&&!starter&&Math.random()<.75;s.match={pair,home,opp,min:0,score:[0,0],goals:0,assists:0,rating:6,minutes:0,on:starter?0:sub?rnd(55,75):99,off:starter&&Math.random()<.35?rnd(65,85):90,feed:[starter?'Tu es titulaire.':sub?'Tu commences sur le banc.':'Tu ne joueras pas ce match.']};paused=true;tab='Match';save();render()}
 function tick(draw=true){let m=s.match;if(!m)return;m.min++;let active=m.min>m.on&&m.min<=m.off;if(active)m.minutes++;let a=clubStrength(m.pair[0],s.level),b=clubStrength(m.pair[1],s.level);for(let i=0;i<2;i++){let own=i===(m.home?0:1),power=i===0?a-b:b-a;let prob=clamp(.014+power*.0008+(i===0?.003:0)+(own&&active?(gen()-base[s.level])*.0003:0),.004,.04);if(Math.random()<prob){m.score[i]++;let event='But de '+m.pair[i];let role='';if(own&&active){let r=Math.random();if(r<clamp(.22+(s.stats[1]-base[s.level])*.004,.08,.45)){m.goals++;role='scorer';m.rating+=.8;event='⚽ BUT DE '+s.name+' !'}else if(r<.48){m.assists++;role='assist';m.rating+=.5;event='Passe décisive de '+s.name+' !'}}(m.goalLog??=[]).push({min:m.min,side:i,role});m.feed.unshift(m.min+'′ '+event)}}if(active&&Math.random()<.06){let good=Math.random()<clamp(.5+(gen()-base[s.level])/80,.2,.85);m.rating+=good?.08:-.07;m.feed.unshift(m.min+'′ '+(good?'Dribble réussi, belle action sur le côté gauche.':'Ballon perdu sur le côté gauche.'))}if(m.min===m.on&&m.on>0)m.feed.unshift(m.min+'′ Entrée en jeu.');if(m.min===m.off&&m.off<90)m.feed.unshift(m.min+'′ Remplacement.');if(m.min>=90){finish();return}if(draw){save();render()}}
 const xpPerLevel=1000, levelReward=10, goalBonus=80, assistBonus=50;
 const matchXPScale=[[9,300],[8,240],[7,180],[6,120],[5,70],[0,40]];
@@ -85,7 +85,7 @@ function upgrade(i, amount){
 function loop(){clearInterval(timer);if(!paused&&s.match&&tab==='Match')timer=setInterval(()=>tick(),Math.max(25,1000/speed))}
 function go(t){tab=t;paused=true;render()}function quick(){paused=true;let m=s.match;while(s.match===m&&m)tick(false);render()}
 function exportSave(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));a.download='football-career.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}async function importSave(el){try{let x=JSON.parse(await el.files[0].text());if(x.version!==1||!Array.isArray(x.stats)||x.stats.length!==6||!Array.isArray(x.fixtures)||!Array.isArray(x.table))throw Error();s=x;paused=true;save();go('Accueil')}catch(e){alert('Sauvegarde invalide')}}
-function render(){let h='<header><h1>⚽ Football Career</h1><small>V1.12</small></header>';if(!s.started){document.getElementById('app').innerHTML=h+'<section><h2>Ta carrière commence ici</h2><p>Thomas Patillon · 16 ans · AG · District D3</p><p><label>District '+districtSelect(startDistrict,'startDistrict')+'</label></p><label>Club de départ <select id="club">'+poolsFor(0,startDistrict).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option>'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" onclick="startCareer()">Commencer la carrière</button></p><small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
+function render(){let h='<header><h1>⚽ Football Career</h1><small>V1.13</small></header>';if(!s.started){document.getElementById('app').innerHTML=h+'<section><h2>Ta carrière commence ici</h2><p>Thomas Patillon · 16 ans · AG · District D3</p><p><label>District '+districtSelect(startDistrict,'startDistrict')+'</label></p><label>Club de départ <select id="club">'+poolsFor(0,startDistrict).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option>'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" onclick="startCareer()">Commencer la carrière</button></p><small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
 h+='<small>'+esc(s.club)+' · '+names[s.level]+' · '+s.year+'/'+(s.year+1)+' · '+s.age+' ans</small><nav>'+['Accueil','Calendrier','Match','Classement','Rapports','Effectifs','Progression','Transferts','Historique','Actualités','Sauvegarde'].map(t=>'<button class="'+(tab===t?'active':'')+'" onclick="go(\''+t+'\')">'+t+'</button>').join('')+'</nav>';
 let tile=(n,v)=>'<div class="tile"><small>'+n+'</small><b>'+v+'</b></div>',next=s.round<s.fixtures.length?(s.fixtures[s.round].find(p=>p.includes(s.club))||['Exempt']):null;
 if(tab==='Accueil')h+='<section><h2>'+esc(s.name)+' · AG</h2><div class="grid">'+tile('Général',gen())+tile('Confiance',s.rep)+tile('Niveau joueur',playerLevel())+tile('Buts',s.season.goals)+tile('Passes D.',s.season.assists)+tile('Matchs',s.season.apps)+'</div><p>'+ (s.injury?'Blessé · '+s.injury+' journées': 'Disponible')+'</p><p>Prochain match : '+(next?esc(next.join(' – ')):'Fin de saison')+'</p><button class="primary" onclick="'+(s.match?"go('Match')":next?'start()':"go('Transferts')")+'">'+(s.match?'Reprendre le match':next?'Jouer le match':'Bilan de saison')+'</button></section>';
@@ -180,15 +180,26 @@ const relatedPositions={
 };
 function matchRoster(club,level){
   const available=roster(club,level).sort((a,b)=>b.gen-a.gen);
-  const selected=[];
-  for(const pos of positions.slice(0,18)){
-    const index=[pos,...relatedPositions[pos]]
-      .map(option=>available.findIndex(player=>player.pos===option))
-      .find(index=>index>=0);
-    const fallback=available.findIndex(player=>player.pos!=='GB');
-    selected.push(available.splice(index??Math.max(0,fallback),1)[0]);
+  function select(index){
+    return index<0?null:available.splice(index,1)[0];
   }
-  return selected.concat(available);
+  function fill(player,pos){
+    if(player)return player;
+    const compatible=available.findIndex(candidate=>relatedPositions[pos].includes(candidate.pos));
+    const fallback=available.findIndex(candidate=>candidate.pos!=='GB');
+    return select(compatible>=0?compatible:Math.max(0,fallback));
+  }
+  const starterPositions=positions.slice(0,11);
+  const benchPositions=positions.slice(11,18);
+  const starters=starterPositions
+    .map(pos=>select(available.findIndex(player=>player.pos===pos)))
+    .map((player,i)=>fill(player,starterPositions[i]));
+  const bench=benchPositions.map(pos=>fill(select(available.findIndex(player=>player.pos===pos)),pos));
+  return starters.concat(bench,available);
+}
+function leftWingRating(club,level){
+  const winger=matchRoster(club,level)[10];
+  return winger.pos==='AG'?winger.gen:0;
 }
 function lineup(club,level,own,m){
   const r=matchRoster(club,level).map(p=>({...p,minutes:0,g:0,a:0,y:0,r:0,note:6}));
