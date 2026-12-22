@@ -10,7 +10,7 @@
 .match-teams{align-items:flex-start}.match-teams>div{flex:1;min-width:0;overflow-wrap:anywhere}.match-teams>div:last-child{text-align:right}.match-teams small{display:block;margin-top:3px}
 .rank-tag{display:inline-block;margin:2px 0 2px 6px;padding:2px 5px;border-radius:4px;font-size:.7rem;font-weight:650;background:#324b55;color:#eef6fa}.rank-tag.europe-0{background:#26478a}.rank-tag.europe-1{background:#895314}.rank-tag.europe-2,.rank-tag.up{background:#325f3c}.rank-tag.down{background:#803a3d}
 #save-warning:not([hidden]){display:block;background:#553433;padding:10px;border-radius:8px;margin-bottom:8px}
-</style></head><body><main id="app"></main><script src="district-pools-2026.js"></script><script src="international-squads-2026.js"></script><script>
+</style></head><body><main id="app"></main><script src="district-pools-2026.js"></script><script src="international-squads-2026.js"></script><script src="additional-squads-fc27.js?v=1.52"></script><script>
 const KEY='football-career-v1',names=['District D3','District D2','District D1','Régional 3','Régional 2','Régional 1','National 2','National 1','Ligue 3','Ligue 2','Ligue 1',"Premier League","La Liga","Serie A","Bundesliga","Primeira Liga","Eredivisie","Pro League belge","Süper Lig","Scottish Premiership","Super League grecque","Bundesliga autrichienne"],base=[36,39,42,46,50,54,58,62,65,68,75,80,77,77,77,73,73,71,72,68,69,68],groups=[['Vitrolles','Gignac-la-Nerthe','Marignane','Saint-Victoret','Châteauneuf-les-Martigues','Berre','Rognac','Port-de-Bouc','Fos-sur-Mer','Istres'],['Vitrolles','Marignane','Martigues','Istres','Salon','Aubagne','Arles','Gardanne','Les Pennes-Mirabeau','Miramas'],['Marignane','Martigues','Istres','Aubagne','Arles','Cassis','La Ciotat','Gardanne','Salon','Fos-sur-Mer'],['Marignane','Martigues','Istres','Aubagne','Arles','Cannes','Grasse','Fréjus','Hyères','Toulon'],['Istres','Aubagne','Arles','Cannes','Grasse','Fréjus','Hyères','Toulon','Nice B','Marseille B'],['Istres','Aubagne','Cannes','Grasse','Fréjus','Hyères','Toulon','Nice B','Marseille B','Monaco B'],['Marseille B','Nice B','Cannes','Grasse','Istres','Toulon','Agde','Alès','Fos','Rousset'],['Cannes','Grasse','Toulon','Hyères','Fréjus','Istres','Alès','Le Puy','Andrézieux','Rumilly'],['Aubagne','Martigues','Nîmes','Sochaux','Rouen','Dijon','Orléans','Versailles','Nancy','Valenciennes'],['Ajaccio','Bastia','Grenoble','Amiens','Pau','Rodez','Guingamp','Laval','Troyes','Clermont'],['Marseille','Paris SG','Monaco','Lyon','Lille','Nice','Rennes','Lens','Strasbourg','Nantes','Toulouse','Brest','Auxerre','Angers','Le Havre','Lorient','Metz','Paris FC']];
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function fresh(club='Vitrolles'){return {version:1,name:'',age:16,year:2027,level:0,club,stats:[58,39,43,51,25,40],economyVersion:1,careerXP:0,money:0,rep:25,round:0,career:{apps:0,goals:0,assists:0},season:{apps:0,goals:0,assists:0,minutes:0,rating:0},history:[],news:['Bienvenue en équipe senior.'],offers:[],match:null,table:[],fixtures:[],injury:0,started:false}}
@@ -526,6 +526,9 @@ const professionalSquads={
   "US Boulogne CO": {"level":9,"reference":64,"source":"https://fccareermanager.app/fc27/teams/132680/us-boulogne","players":[["Blondy Nna Noukeu","GB",25,64],["Ibrahim Koné","GB",36,64],["Xavier Lenogue","GB",29,61],["Julien Boyer","DG",28,67],["Adrien Pinot","DC",25,64],["Demba Thiam","DC",36,64],["Mathieu Mion","DG",25,64],["Théo Brusco","DC",26,64],["Antoine Kerriou","DC",22,61],["Oscar Lenne","DG",19,61],["Jonathan Kapenga","DC",22,58],["Louis Siliadin","DG",24,58],["Jonas Martin","MDC",36,67],["Nolan Binet","MC",22,67],["Aurélien Platret","MD",23,67],["Noah Fatar","MD",24,67],["Joffrey Bultel","MDC",26,64],["Sonny Duflos","MC",31,64],["Théo Epailly","MG",27,64],["Aymane Nassiri","MD",21,61],["Zoran Moco","MC",23,61],["Sohan Paillard","MC",22,58],["Mohamed Soumah","MC",20,58],["Abdel Hbouch","AG",27,67],["Martin Lécolier","BU",23,64],["Benjamin Bešić","BU",24,64],["Ludéric Etonde","BU",25,61],["Cheikh Ibrahim Dia","BU",21,58]]}
 };
 function clubProfile(club,level){
+  if(level===-1)return globalThis.footballNationalSquads?.[nationByName.get(club)?.code]??null;
+  const added=globalThis.footballAdditionalClubSquads?.[club];
+  if(added?.level===level)return added;
   const foreign=globalThis.footballInternationalSquads2026;
   if(foreign&&Object.hasOwn(foreign,club)&&foreign[club].level===level)return foreign[club];
   const pro=Object.hasOwn(professionalSquads,club)?professionalSquads[club]:null;
@@ -550,7 +553,7 @@ function simulateGoals(advantage,random=Math.random,minutes=90){
 }
 function clubStrength(club,level){
   const pro=clubProfile(club,level);
-  if(pro)return pro.reference;
+  if(pro?.reference!=null)return pro.reference;
   const pool=competitionPools.find(item=>item.level===level&&item.clubs.includes(club));
   if(pool?.ranked===false)return base[level]+hash(club+'|'+pool.district)%7-3;
   const rank=pool?.clubs.indexOf(club)??-1;
@@ -560,8 +563,12 @@ function hash(t){let x=2166136261;for(let c of t)x=Math.imul(x^c.charCodeAt(0),1
 function roster(club,level){
   const key=level+'|'+club, strength=level===-1?nationByName.get(club).strength:clubStrength(club,level), pro=clubProfile(club,level);
   if(pro)return pro.players.map(([n,pos,age,abilityBand],i)=>{
-    const gen=Math.round(abilityBand*.85+strength*.15);
-    return {id:key+'|'+i,n,pos,age,gen};
+    const imported=level===-1||level>=18;
+    const estimated=abilityBand==null;
+    const gen=estimated?clamp(strength+hash(key+'|'+n)%9-4,20,95):
+      imported?abilityBand:Math.round(abilityBand*.85+strength*.15);
+    return {id:key+'|'+i,n,pos,age,gen,estimated};
+  
   });
   const used=new Set();
   return positions.map((pos,i)=>{
@@ -1124,6 +1131,12 @@ function poolStandings(pool,includeLeaders=false){
   return {table:sorted(table),days,live:false,leaders};
 }
 let squadLevel=null,squadDistrict=null,squadLetter='',squadClub='';
+function profileCoverage(profile,level){
+  if(!profile)return 'Effectif fictif · notes simulées';
+  if(profile.auxiliary)return 'Effectif publié · notes FC 27 quand disponibles · * note estimée';
+  return level===-1||level>=18?'Effectif et généraux FC 27 · mise à jour du 15 décembre 2026':
+    'Effectif de référence de décembre 2026 · généraux calibrés sur les évaluations individuelles FC 27';
+}
 function squadHTML(){
   const level=squadLevel??s.level,district=squadDistrict??s.district??'provence';
   const pools=poolsFor(level,district);
@@ -1140,9 +1153,9 @@ function squadHTML(){
     '<label>Poule <select onchange="squadLetter=this.value;render()">'+pools.map(p=>'<option '+(p===pool?'selected':'')+'>'+p.letter+'</option>').join('')+
     '</select></label> <label>Équipe <select onchange="squadClub=this.value;render()">'+clubs.map(n=>'<option '+(n===club?'selected':'')+'>'+esc(n)+'</option>').join('')+
     '</select></label><h3>'+esc(club)+' · '+players.length+' joueurs · Général '+clubStrength(club,level)+'</h3><p><small>'+
-    (profile?'Effectif de référence de décembre 2026 · généraux calibrés sur les évaluations individuelles FC 27':'Effectif fictif · notes calibrées d’après le classement de référence')+
+    (profileCoverage(profile,level))+
     '</small></p><table><thead><tr><th>Joueur</th><th>Poste</th><th>Âge</th><th>Général</th></tr></thead><tbody>'+
-    players.map(p=>'<tr'+(p.id==='human'?' class="me"':'')+'><td>'+esc(p.n)+'</td><td>'+p.pos+'</td><td>'+p.age+'</td><td>'+p.gen+'</td></tr>').join('')+
+    players.map(p=>'<tr'+(p.id==='human'?' class="me"':'')+'><td>'+esc(p.n)+'</td><td>'+p.pos+'</td><td>'+(p.age??'—')+'</td><td>'+p.gen+(p.estimated?'*':'')+'</td></tr>').join('')+
     '</tbody></table>'+(profile?'<p><a href="'+esc(profile.source)+'" target="_blank" rel="noopener">Effectif de référence</a></p>':'')+'</section>';
 }
 const europeanNames=['Ligue des champions','Ligue Europa','Ligue Conférence'];
@@ -1419,7 +1432,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.51';
+const gameVersion='1.52';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
@@ -1662,6 +1675,18 @@ function finishNational(match){
  addReport(match.pair,match.score,match);
  s.match=null;selectedReport=0;paused=true;tab='Rapports';save();render();
 }
+let browsedNationalSquad='';
+function nationalSquadHTML(nation){
+ const selected=nationByCode.get(browsedNationalSquad)??nation;
+ const profile=clubProfile(selected.name,-1);
+ const players=roster(selected.name,-1).sort((a,b)=>b.gen-a.gen);
+ return '<details id="national-squads"><summary>Effectifs des sélections</summary><p><label>Sélection <select onchange="browsedNationalSquad=this.value;render();document.getElementById(\'national-squads\').open=true">'+
+   nationOptions(selected.code)+'</select></label></p><p><small>'+profileCoverage(profile,-1)+'</small></p>'+
+   '<table><thead><tr><th>Joueur</th><th>Poste</th><th>Âge</th><th>Général</th></tr></thead><tbody>'+
+   players.map(player=>'<tr><td>'+esc(player.n)+'</td><td>'+player.pos+'</td><td>'+(player.age??'—')+'</td><td>'+
+      player.gen+(player.estimated?'*':'')+'</td></tr>').join('')+'</tbody></table>'+
+   (profile?'<p><a href="'+esc(profile.source)+'" target="_blank" rel="noopener">Effectif de référence</a></p>':'')+'</details>';
+}
 function nationalHTML(){
  const nation=playerNation(), stats=s.nationalStats??{caps:0,goals:0,assists:0}, eligible=nationalEligibility();
  const editable=!s.match?.national&&!Object.keys(s.nationalGames??{}).length;
@@ -1675,7 +1700,7 @@ function nationalHTML(){
       (result.qualified===true?'<p>Sélection qualifiée</p>':result.qualified===false?'<p>Sélection non qualifiée</p>':'')+
       (result.champion?'<p>Vainqueur · '+esc(result.champion.name)+'</p>':result.eliminated?'<p>Sélection éliminée</p>':'')+
       (result.ownTable?competitionStandings(result.ownTable.map(row=>({...row,n:nationByCode.get(row.n).name}))):'<p>Sélection absente de cette édition.</p>')
-   ).join('')||'<p>Aucune compétition internationale pour ta sélection cette saison.</p>')+'</section>';
+   ).join('')||'<p>Aucune compétition internationale pour ta sélection cette saison.</p>')+nationalSquadHTML(nation)+'</section>';
 }
 
 void loadFallbackSave().then(()=>{
