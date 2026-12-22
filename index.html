@@ -97,7 +97,18 @@ async function flushDatabaseSave(){
     }
   }finally{flushingSave=false}
 }
+function useNewerCareer(candidate){
+  if(!(candidate?.careerStartedAt>(s.careerStartedAt??0)))return false;
+  s=candidate;
+  paused=true;
+  tab='Accueil';
+  render();
+  return true;
+}
 function save(){
+  try{
+    if(useNewerCareer(JSON.parse(localStorage.getItem(KEY))))return;
+  }catch{}
   s.savedAt=Math.max(Date.now(),(s.savedAt??0)+1);
   try{
     localStorage.setItem(KEY,JSON.stringify(s));
@@ -119,7 +130,17 @@ async function loadFallbackSave(){
       new Promise(resolve=>setTimeout(resolve,1500))
     ]);
     if(s===initial&&saved&&(saved.savedAt??0)>(s.savedAt??0))s=saved;
-  }catch{}finally{render()}
+  }catch{}finally{
+    if(s.started&&Array.isArray(s.history)&&(s.history.length||s.careerStartedAt)){
+      const totals={apps:0,goals:0,assists:0};
+      for(const match of s.history){
+        if(!match.minutes)continue;
+        totals.apps++;totals.goals+=match.goals??0;totals.assists+=match.assists??0;
+      }
+      if(Object.keys(totals).some(key=>totals[key]!==s.career?.[key])){s.career=totals;save();}
+    }
+    render();
+  }
 }
 function gen(){return Math.round(s.stats.reduce((a,b,i)=>a+b*[.25,.18,.18,.25,.02,.12][i],0))}
 function league(preferredLetter){const district=s.district||'provence';const pool=poolsFor(s.level,district).find(item=>item.letter===preferredLetter&&item.clubs.includes(s.club))??getPool(s.level,s.club,district);s.poolLetter=pool?.letter;
@@ -797,11 +818,15 @@ function careerRecords(){
       nationalGoals:legend.national?.goals,nationalAssists:legend.national?.assists,
       ballon:legend.trophies?.filter(trophy=>trophy.title==='Ballon d’or').length});
   }
-  if(!s.started)return records;
+  return mergeCareerRecords(records,activeCareerRecords());
+}
+function activeCareerRecords(){
+  if(!s.started)return {};
   const champions=championsCareerStats();
-  add(s.name,s.year,{matches:s.career.apps,goals:s.career.goals,assists:s.career.assists,ldcGoals:champions.goals,ldcAssists:champions.assists,
+  const values={matches:s.career.apps,goals:s.career.goals,assists:s.career.assists,ldcGoals:champions.goals,ldcAssists:champions.assists,
     caps:s.nationalStats?.caps,nationalGoals:s.nationalStats?.goals,nationalAssists:s.nationalStats?.assists,
-    ballon:s.trophies?.filter(trophy=>trophy.title==='Ballon d’or').length,cleanSheets:s.roleCareer?.cleanSheets,...s.matchRecords});
+    ballon:s.trophies?.filter(trophy=>trophy.title==='Ballon d’or').length,cleanSheets:s.roleCareer?.cleanSheets,...s.matchRecords};
+  let active=Object.fromEntries(Object.entries(values).map(([key,value])=>[key,{value,name:s.name,year:s.year}]));
   const seasons=new Map();
   for(const match of s.history??[]){
     const season=seasons.get(match.year)??{seasonGoals:0,seasonAssists:0};
@@ -810,16 +835,17 @@ function careerRecords(){
     seasons.set(match.year,season);
   }
   seasons.set(s.year,{seasonGoals:s.season.goals,seasonAssists:s.season.assists});
-  for(const [year,stats] of seasons)add(s.name,year,stats);
-  return records;
+  for(const [year,stats] of seasons){
+    active=mergeCareerRecords(active,Object.fromEntries(Object.entries(stats).map(([key,value])=>[key,{value,name:s.name,year}])));
+  }
+  return active;
 }
 function recordsHTML(){
-  const records=careerRecords();
-  return '<section><h2>Records à battre</h2><table><thead><tr><th>Record</th><th>Total</th><th>Joueur</th><th>Saison</th></tr></thead><tbody>'+
+  const records=careerRecords(), active=activeCareerRecords();
+  return '<section><h2>Records à battre</h2><table><thead><tr><th>Catégorie</th><th>Cette carrière</th><th>Record</th><th>Joueur</th></tr></thead><tbody>'+
     Object.entries(careerRecordLabels).map(([key,label])=>{
       const row=records[key];
-      return '<tr><td>'+label+'</td><td>'+(row?.value??'—')+'</td><td>'+esc(row?.name??'—')+'</td><td>'+
-        (row?.year?row.year+'–'+(row.year+1):'—')+'</td></tr>';
+      return '<tr><td>'+label+'</td><td>'+(active[key]?.value??0)+'</td><td>'+(row?.value??'—')+'</td><td>'+esc(row?.name??'—')+'</td></tr>';
     }).join('')+'</tbody></table></section>';
 }
 function championsCareerStats(){
@@ -1041,7 +1067,7 @@ function progressionHTML(){
 }
 function loop(){clearInterval(timer);if(!paused&&s.match&&tab==='Match')timer=setInterval(()=>tick(),Math.max(25,1000/speed))}
 function go(t){tab=t==='Transferts'&&seasonFinished()&&s.reviewedSeason!==s.year?'Bilan':t;paused=true;render()}function quick(){paused=true;let m=s.match;while(s.match===m&&m)tick(false);render()}
-function exportSave(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));a.download='football-career.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}async function importSave(el){try{let x=JSON.parse(await el.files[0].text());if(x.version!==1||!Array.isArray(x.stats)||x.stats.length!==6||!Array.isArray(x.fixtures)||!Array.isArray(x.table))throw Error();x.legends=[...new Map([...(s.legends??[]),...(Array.isArray(x.legends)?x.legends:[])].map(item=>[item.id,item])).values()];x.records=mergeCareerRecords(careerRecords(),x.records);s=x;paused=true;save();go('Accueil')}catch(e){alert('Sauvegarde invalide')}}
+function exportSave(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));a.download='football-career.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}async function importSave(el){try{let x=JSON.parse(await el.files[0].text());if(x.version!==1||!Array.isArray(x.stats)||x.stats.length!==6||!Array.isArray(x.fixtures)||!Array.isArray(x.table))throw Error();x.legends=[...new Map([...(s.legends??[]),...(Array.isArray(x.legends)?x.legends:[])].map(item=>[item.id,item])).values()];x.records=mergeCareerRecords(careerRecords(),x.records);x.careerStartedAt=Math.max(Date.now(),(s.careerStartedAt??0)+1);s=x;paused=true;save();go('Accueil')}catch(e){alert('Sauvegarde invalide')}}
 function matchStage(match){
   if(match.national)return nationalLabel(match.national);
   if(match.cupRound)return domesticCupName()+' · '+cupStageLabel(match.cupRound);
@@ -1789,8 +1815,10 @@ function startCareer(){
   if(s.started&&!confirm('Remplacer ta carrière actuelle et repartir de zéro ?'))return;
   const legends=s.legends??[];
   const records=careerRecords();
+  const careerStartedAt=Math.max(Date.now(),(s.careerStartedAt??0)+1);
   choosingFormativeClub=false;
   s=fresh();
+  s.careerStartedAt=careerStartedAt;
   s.records=records;
   s.legends=legends;
   tab='Accueil';
@@ -2146,7 +2174,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.71';
+const gameVersion='1.72';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
@@ -2158,6 +2186,7 @@ async function applyUpdate(){
   reloadingUpdate=true;
   const snapshot=s;
   try{
+    try{if(useNewerCareer(JSON.parse(localStorage.getItem(KEY))))return;}catch{}
     if(s.started){
       s.savedAt=Math.max(Date.now(),(s.savedAt??0)+1);
       const data=JSON.stringify(s);
@@ -2525,6 +2554,10 @@ function nationalHTML(){
 void loadFallbackSave().then(()=>{
   document.addEventListener('visibilitychange',checkForUpdate);
   window.addEventListener('pageshow',checkForUpdate);
+  window.addEventListener('storage',event=>{
+    if(event.key!==KEY||!event.newValue)return;
+    try{useNewerCareer(JSON.parse(event.newValue));}catch{}
+  });
   void checkForUpdate();
 });
 </script></body></html>
