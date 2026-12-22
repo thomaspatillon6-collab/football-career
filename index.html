@@ -366,13 +366,24 @@ function formativeReturnOffer(){
   const starter=gen()>=positionRating(s.formativeClub,pool.level);
   return {club:s.formativeClub,pool,starter,wage:contractOfferWage(s.formativeClub,pool.level,starter)};
 }
-function identifyFormativeClub(){
-  if(s.formativeClub||s.retired||!retirementDue())return;
-  const input=document.getElementById('formative-club');
-  const name=input.value.trim().toLocaleLowerCase('fr');
-  const club=competitionPools.flatMap(pool=>pool.clubs).find(team=>team.toLocaleLowerCase('fr')===name);
-  if(!club){input.setCustomValidity('Indique le nom du club tel qu’il apparaît dans le jeu.');input.reportValidity();return;}
-  s.formativeClub=club;save();render();
+let choosingFormativeClub=false;
+function openFormativeClubPicker(){
+  if(s.formativeClub||s.retired)return;
+  choosingFormativeClub=true;
+  const gignac=competitionPools.map(currentPool).find(pool=>pool.clubs.includes('Gignac FC'));
+  if(gignac){
+    catalogLevel=gignac.level;catalogDistrict=gignac.district;catalogLetter=gignac.letter;
+  }
+  competitionTab=0;
+  go('Compétitions');
+}
+function selectFormativeClub(club){
+  if(!choosingFormativeClub||s.formativeClub||s.retired)return;
+  if(!competitionPools.some(pool=>currentPool(pool).clubs.includes(club)))return;
+  s.formativeClub=club;
+  choosingFormativeClub=false;
+  save();
+  go(retirementDue()?'Transferts':'Palmarès');
 }
 function careerEndHTML(){
   if(s.retired)return '<section><h2>Carrière terminée</h2><button onclick="go(&quot;Légendes&quot;)">Voir les légendes</button></section>';
@@ -380,7 +391,7 @@ function careerEndHTML(){
   if(!retirementDue())return '<section><h2>Dernières saisons</h2><p>Tu poursuis avec '+esc(s.formativeClub)+'.</p>'+renewalHTML(seasonOutcome())+'</section>';
   const offer=!s.formativeExtension&&s.age+1<45?formativeReturnOffer():null;
   return '<section><h2>Fin de carrière · '+retirementAge()+' ans</h2>'+
-    (!s.formativeClub&&!s.formativeExtension?'<p>Indique ton premier club pour retrouver l’option de retour.</p><form onsubmit="identifyFormativeClub();return false"><label>Club formateur <input id="formative-club" required oninput="this.setCustomValidity(\'\')"></label> <button type="submit">Enregistrer</button></form>':'')+
+    (!s.formativeClub&&!s.formativeExtension?'<p><button onclick="openFormativeClubPicker()">Choisir mon club formateur dans les classements</button></p>':'')+
     (offer?'<p>'+esc(offer.club)+' · '+names[offer.pool.level]+' · '+(offer.starter?'Titulaire':'Remplaçant')+' · '+euros.format(offer.wage)+' par journée</p>'+
       '<p><button onclick="nextSeason(-2)">'+(offer.club===s.club?'Rester au':'Revenir au')+' club formateur jusqu’à 45 ans</button></p>':'')+
     '<button onclick="retireCareer()">Prendre ma retraite</button></section>';
@@ -654,7 +665,7 @@ function palmaresHTML(){
   const summary=(heading,matches,goals,assists,appearance='Matchs')=>'<h3>'+heading+'</h3><div class="grid">'+
     [[appearance,matches],['Buts',goals],['Passes D.',assists]].map(([label,value])=>
       '<div class="tile"><small>'+label+'</small><b>'+value+'</b></div>').join('')+'</div>';
-  return '<section><h2>Palmarès</h2><h3>Trophées · '+trophies.length+'</h3>'+
+  return '<section><h2>Palmarès</h2>'+(s.formativeClub?'<p>Club formateur · '+esc(s.formativeClub)+'</p>':!s.retired?'<p><button onclick="openFormativeClubPicker()">Choisir mon club formateur dans les classements</button></p>':'')+'<h3>Trophées · '+trophies.length+'</h3>'+
     (trophies.length?trophies.map(trophy=>'<p><b>'+esc(trophy.title)+'</b> · '+esc(trophy.team)+' · '+trophy.year+'–'+(trophy.year+1)+'</p>').join(''):
       '<p>Aucun trophée enregistré.</p>')+
     summary('Carrière en club',totals.apps,totals.goals,totals.assists)+
@@ -1438,6 +1449,7 @@ function startCareer(){
   }
   if(s.started&&!confirm('Remplacer ta carrière actuelle et repartir de zéro ?'))return;
   const legends=s.legends??[];
+  choosingFormativeClub=false;
   s=fresh();
   s.legends=legends;
   tab='Accueil';
@@ -1766,14 +1778,14 @@ function catalogHTML(){
   const pools=poolsFor(catalogLevel,catalogDistrict);
   const pool=pools.find(item=>item.letter===catalogLetter)||pools[0];
   const {table,days,live,leaders}=poolStandings(pool,true);
-  return '<section><h2>Autres championnats</h2><label>Division <select onchange="catalogLevel=+this.value;render()">'+
+  return '<section><h2>Autres championnats</h2>'+(choosingFormativeClub?'<p>Choisis ton premier club dans le classement. <button onclick="choosingFormativeClub=false;render()">Annuler</button></p>':'')+'<label>Division <select onchange="catalogLevel=+this.value;render()">'+
     names.map((name,i)=>'<option value="'+i+'" '+(i===catalogLevel?'selected':'')+'>'+name+'</option>').join('')+
     '</select></label> '+(catalogLevel<3?'<label>District '+districtSelect(catalogDistrict,'catalogDistrict')+'</label> ':'')+
     '<label>Poule <select onchange="catalogLetter=this.value;render()">'+pools.map(item=>
       '<option value="'+item.letter+'" '+(pool===item?'selected':'')+'>'+item.letter+'</option>').join('')+'</select></label>'+
     '<p><small>Saison '+s.year+'–'+(s.year+1)+' · '+days+' journées · '+(live?'Ta poule':'Résultats simulés')+'</small></p>'+
     '<table><thead><tr><th>#</th><th>Club</th><th>J</th><th>G</th><th>N</th><th>P</th><th>Diff</th><th>Pts</th></tr></thead><tbody>'+
-    table.map((team,i)=>'<tr class="'+(live&&team.n===s.club?'me':'')+'"><td>'+(i+1)+'</td><td>'+esc(team.n)+rankBadge(pool.level,i+1,table.length,pool.district,table)+'</td><td>'+
+    table.map((team,i)=>'<tr class="'+(live&&team.n===s.club?'me':'')+'"><td>'+(i+1)+'</td><td>'+(choosingFormativeClub?'<button data-club="'+esc(team.n)+'" onclick="selectFormativeClub(this.dataset.club)">'+esc(team.n)+'</button>':esc(team.n))+rankBadge(pool.level,i+1,table.length,pool.district,table)+'</td><td>'+
       team.j+'</td><td>'+team.w+'</td><td>'+team.d+'</td><td>'+team.l+'</td><td>'+(team.gf-team.ga)+'</td><td>'+team.p+'</td></tr>').join('')+
     '</tbody></table><p><a href="'+esc(pool.source)+'" target="_blank" rel="noopener">Composition de référence 2026–2027</a></p></section>'+leadersHTML(live?Object.values(seasonLeaders()):[...leaders.values()]);
 }
@@ -1788,7 +1800,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.59';
+const gameVersion='1.60';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
