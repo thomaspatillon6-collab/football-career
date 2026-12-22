@@ -90,32 +90,36 @@ function sorted(table=s.table){return [...table].sort((a,b)=>b.p-a.p||(b.gf-b.ga
 function record(a,b,x,y,table=s.table){let A=table.find(t=>t.n===a),B=table.find(t=>t.n===b);for(let [t,g,h] of [[A,x,y],[B,y,x]]){t.j++;t.gf+=g;t.ga+=h;t.p+=g>h?3:g===h?1:0;t.w+=+(g>h);t.d+=+(g===h);t.l+=+(g<h)}}
 function start(){if(s.match)return;if(cupDue()){startCup();return}const europe=nextEuropean();if(europe){openMatch(europe.pair,undefined,europe.levels,europe);return}if(s.round>=s.fixtures.length)return;let pair=s.fixtures[s.round].find(p=>p.includes(s.club));if(!pair){for(let [a,b] of s.fixtures[s.round]){const diff=clubStrength(a,s.level)-clubStrength(b,s.level);let x=simulateGoals(diff+2),y=simulateGoals(-diff-2);record(a,b,x,y);addReport([a,b],[x,y],null)}payLeagueSalary();s.round++;save();render();return}openMatch(pair)}
 function selectionStatus(){
-  if(s.selection?.club!==s.club)s.selection={club:s.club,starter:gen()>=positionRating(s.club,s.level),recent:[],starts:[]};
+  if(s.selection?.club!==s.club)s.selection={club:s.club,starter:gen()>=positionRating(s.club,s.level),entries:[],starts:[]};
   return s.selection;
 }
 function updateSelection(match,note){
   const selection=selectionStatus();
-  selection.recent=[note,...selection.recent].slice(0,7);
+  selection.entries=[match.on>0&&match.minutes>0?note:null,...(selection.entries??[])].slice(0,7);
+  if(!match.minutes)return;
   if(match.on===0){
     selection.starts=[note,...selection.starts].slice(0,5);
     if(selection.starts.filter(value=>value<6).length>=3){
       selection.starter=false;
-      selection.recent=[];
+      selection.entries=[];
       selection.starts=[];
       s.news.unshift('Tu repasses sur le banc après trois titularisations notées sous 6/10.');
     }
-  }else if(!selection.starter&&selection.recent.filter(value=>value>=7).length>=5){
+  }else if(!selection.starter&&goodSubstituteEntries(selection)>=3){
     selection.starter=true;
     selection.starts=[];
-    s.news.unshift('Tes cinq bonnes prestations te donnent une place de titulaire.');
+    s.news.unshift('Trois entrées notées à 6,5 ou plus sur les sept derniers matchs te donnent une place de titulaire.');
   }
+}
+function goodSubstituteEntries(selection){
+  return (selection.entries??[]).filter(note=>note>=6.5).length;
 }
 function selectionHTML(){
   const selection=selectionStatus();
-  const good=selection.recent.filter(note=>note>=7).length;
+  const good=goodSubstituteEntries(selection);
   const poor=selection.starts.filter(note=>note<6).length;
   return '<p><b>'+ (selection.starter?'Titulaire':'Remplaçant') +'</b> · '+
-    (selection.starter?poor+'/3 notes sous 6 sur tes 5 dernières titularisations':good+'/5 prestations à 7 ou plus sur tes 7 dernières apparitions')+'</p>';
+    (selection.starter?poor+'/3 notes sous 6 sur tes 5 dernières titularisations':good+'/3 entrées à 6,5 ou plus sur les 7 derniers matchs')+'</p>';
 }
 function playerMatchRating(match){
   const {good,bad}=match.actions??{good:0,bad:0};
@@ -151,7 +155,7 @@ function awardMatchXP(match,note){
   return {performance,goals,assists,total,level:playerLevel(),levelUp:playerLevel()>previousLevel};
 }
 function finish(){let m=s.match;if(m.cupRound){finishCup(m);return}if(m.europe){finishEuropean(m);return}record(...m.pair,...m.score);for(let [a,b] of s.fixtures[s.round])if(a!==m.pair[0]||b!==m.pair[1]){let diff=clubStrength(a,s.level)-clubStrength(b,s.level);let x=simulateGoals(diff+2),y=simulateGoals(-diff-2);record(a,b,x,y);addReport([a,b],[x,y],null)}recordPerformance(m);s.news.unshift('J'+(s.round+1)+' : '+m.pair.join(' / ')+' '+m.score.join('-'));addReport(m.pair,m.score,m);selectedReport=0;payLeagueSalary();s.round++;s.match=null;paused=true;tab='Rapports';save();render()}
-function recordPerformance(m){let note=m.rating=playerMatchRating(m);m.xpAward=awardMatchXP(m,note);payMatchBonuses(m);if(m.minutes){updateSelection(m,Number(note.toFixed(1)));for(let t of [s.season,s.career]){t.apps++;t.goals+=m.goals;t.assists+=m.assists}s.season.minutes+=m.minutes;s.season.rating+=note;s.rep=clamp(s.rep+(note>=6.5?2:-1),0,100)}if(s.injury)s.injury--;else if(m.minutes&&Math.random()<.025){s.injury=rnd(1,3);s.news.unshift('Blessure : '+s.injury+' journées indisponible.')}s.history.unshift({year:s.year,round:s.round+1,cupRound:m.cupRound,opp:m.opp,score:m.score.join(' - '),home:m.home,goals:m.goals,assists:m.assists,note:m.minutes?note.toFixed(1):'—',minutes:m.minutes});}
+function recordPerformance(m){let note=m.rating=playerMatchRating(m);m.xpAward=awardMatchXP(m,note);payMatchBonuses(m);updateSelection(m,Number(note.toFixed(1)));if(m.minutes){for(let t of [s.season,s.career]){t.apps++;t.goals+=m.goals;t.assists+=m.assists}s.season.minutes+=m.minutes;s.season.rating+=note;s.rep=clamp(s.rep+(note>=6.5?2:-1),0,100)}if(s.injury)s.injury--;else if(m.minutes&&Math.random()<.025){s.injury=rnd(1,3);s.news.unshift('Blessure : '+s.injury+' journées indisponible.')}s.history.unshift({year:s.year,round:s.round+1,cupRound:m.cupRound,opp:m.opp,score:m.score.join(' - '),home:m.home,goals:m.goals,assists:m.assists,note:m.minutes?note.toFixed(1):'—',minutes:m.minutes});}
 function seasonOffers(){
   if(s.round<s.fixtures.length)return [];
   const {apps,minutes,goals,assists,rating}=s.season;
@@ -243,9 +247,10 @@ function renewalOffer(nextDivision){
   const performance=average+Math.min(.4,contributions*.5);
   const eligible=apps>=8&&minutes>=Math.min(900,s.fixtures.length*36)&&average>=6.8;
   const raise=eligible?(performance>=8.1?.25:performance>=7.5?.15:.08):0;
-  const newBaseline=contractOfferWage(s.club,nextDivision,selectionStatus().starter);
+  const starter=selectionStatus().starter;
+  const newBaseline=contractOfferWage(s.club,nextDivision,starter);
   const basis=nextDivision===s.level?Math.max(current,newBaseline):newBaseline;
-  return {current,wage:Math.round(basis*(1+raise)/5)*5,raise,average};
+  return {current,wage:Math.round(basis*(1+raise)/5)*5,raise,average,starter};
 }
 function offerWageChange(wage){
   const difference=wage-s.contract.wage;
@@ -254,7 +259,7 @@ function offerWageChange(wage){
 function renewalHTML(outcome){
   const offer=renewalOffer(outcome.division), difference=offer.wage-offer.current;
   const change=difference>0?' · Hausse de '+euros.format(difference):difference<0?' · Baisse de '+euros.format(-difference):' · Salaire reconduit';
-  return '<h3>Rester à '+esc(s.club)+'</h3><p>Salaire proposé <b>'+euros.format(offer.wage)+' par journée</b> · Actuel '+euros.format(offer.current)+change+'</p>'+
+  return '<h3>Rester à '+esc(s.club)+'</h3><p>Rôle proposé <b>'+(offer.starter?'Titulaire':'Remplaçant')+'</b></p><p>Salaire proposé <b>'+euros.format(offer.wage)+' par journée</b> · Actuel '+euros.format(offer.current)+change+'</p>'+
     (offer.raise?'<p>Revalorisation liée à la saison · +'+Math.round(offer.raise*100)+' % · Note moyenne '+offer.average.toFixed(1)+'/10</p>':'')+
     '<p>'+contractBonusesHTML(offer.wage)+'</p><button onclick="nextSeason()">Accepter et rester au club</button>';
 }
@@ -272,7 +277,7 @@ function nextSeason(i=-1){
   const wage=offer?.wage??renewalOffer(outcome.division).wage;
   s.level=target?.level??outcome.division;
   if(target?.level<3)s.district=target.district;
-  if(offer&&offer.club!==s.club)s.selection={club:offer.club,starter:offer.starter,recent:[],starts:[]};
+  if(offer&&offer.club!==s.club)s.selection={club:offer.club,starter:offer.starter,entries:[],starts:[]};
   s.club=offer?.club??s.club;
   s.contract={club:s.club,level:s.level,wage};
   s.year++;
@@ -1382,7 +1387,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.46';
+const gameVersion='1.47';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
