@@ -56,6 +56,18 @@ a{color:var(--accent)}summary{cursor:pointer}
  td,th{padding-inline:3px}
  .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+.key-action{border:2px solid var(--accent);border-radius:7px;padding:12px;margin:12px 0;background:var(--sage)}
+.action-field{position:relative;touch-action:none;user-select:none;isolation:isolate;height:clamp(210px,44vw,320px);overflow:hidden;border:2px solid #e8f4e9;border-radius:4px;
+ background:repeating-linear-gradient(90deg,#2c5e40 0 12.5%,#345f42 12.5% 25%)}
+.action-field::before{content:"";position:absolute;inset:17% 0 17% 75%;border:2px solid #d0e6d3;border-right:0;pointer-events:none}
+.action-field::after{content:"";position:absolute;inset:32% 0 32% 89%;border:2px solid #d0e6d3;border-right:0;pointer-events:none}
+.action-target,.action-ball{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);z-index:2}
+.action-target{min-height:38px;padding:5px 8px;white-space:nowrap;font-size:13px;font-weight:700;touch-action:none}
+.action-target[data-action="shot"]{background:#ffdf91;color:#302410}
+.action-ball{width:20px;height:20px;background:#fff;border:3px solid #17251d;border-radius:50%;pointer-events:none}
+.action-trail{position:absolute;height:3px;width:0;background:#fff0a7;transform-origin:0 50%;pointer-events:none;z-index:1}
+.action-defender{position:absolute;width:14px;height:14px;border:2px solid #fff2;border-radius:50%;background:#c76658;pointer-events:none}
 </style></head><body><main id="app"></main><script src="district-pools-2026.js"></script><script src="international-squads-2026.js"></script><script src="additional-squads-fc27.js?v=1.52"></script><script>
 const KEY='football-career-v1',names=['District D3','District D2','District D1','Régional 3','Régional 2','Régional 1','National 2','National 1','Ligue 3','Ligue 2','Ligue 1',"Premier League","La Liga","Serie A","Bundesliga","Primeira Liga","Eredivisie","Pro League belge","Süper Lig","Scottish Premiership","Super League grecque","Bundesliga autrichienne","Championship","Segunda División","Serie B","2. Bundesliga","Liga Portugal 2","Eerste Divisie","Challenger Pro League","TFF 1. Lig","Scottish Championship","Super League 2 grecque","2. Liga autrichienne"],base=[36,39,42,46,50,54,58,62,65,68,75,80,77,77,77,73,73,71,72,68,69,68,68,65,65,66,61,62,61,61,56,57,56],groups=[['Vitrolles','Gignac-la-Nerthe','Marignane','Saint-Victoret','Châteauneuf-les-Martigues','Berre','Rognac','Port-de-Bouc','Fos-sur-Mer','Istres'],['Vitrolles','Marignane','Martigues','Istres','Salon','Aubagne','Arles','Gardanne','Les Pennes-Mirabeau','Miramas'],['Marignane','Martigues','Istres','Aubagne','Arles','Cassis','La Ciotat','Gardanne','Salon','Fos-sur-Mer'],['Marignane','Martigues','Istres','Aubagne','Arles','Cannes','Grasse','Fréjus','Hyères','Toulon'],['Istres','Aubagne','Arles','Cannes','Grasse','Fréjus','Hyères','Toulon','Nice B','Marseille B'],['Istres','Aubagne','Cannes','Grasse','Fréjus','Hyères','Toulon','Nice B','Marseille B','Monaco B'],['Marseille B','Nice B','Cannes','Grasse','Istres','Toulon','Agde','Alès','Fos','Rousset'],['Cannes','Grasse','Toulon','Hyères','Fréjus','Istres','Alès','Le Puy','Andrézieux','Rumilly'],['Aubagne','Martigues','Nîmes','Sochaux','Rouen','Dijon','Orléans','Versailles','Nancy','Valenciennes'],['Ajaccio','Bastia','Grenoble','Amiens','Pau','Rodez','Guingamp','Laval','Troyes','Clermont'],['Marseille','Paris SG','Monaco','Lyon','Lille','Nice','Rennes','Lens','Strasbourg','Nantes','Toulouse','Brest','Auxerre','Angers','Le Havre','Lorient','Metz','Paris FC']];
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -251,8 +263,105 @@ function ratePlayerAction(match){
     if(success)addRoleStat(match,'onTarget');
   }else if(success)addRoleStat(match,action,action==='passes'?3:1);
 }
+const keyActionTargets=[
+  {id:'pass',x:.51,y:.73,label:'Passe'},
+  {id:'cross',x:.73,y:.28,label:'Centre'},
+  {id:'shot',x:.91,y:.50,label:'Tir'}
+];
+let keyActionPointer=null, suppressActionClick=false;
+function actionLayout(match){
+  const mirrored=match.keyAction.variant%2===1;
+  return {ball:{x:.20,y:mirrored?.38:.62},targets:keyActionTargets.map(target=>({...target,y:mirrored?1-target.y:target.y}))};
+}
+function keyActionHTML(match){
+  if(!match.keyAction)return '';
+  const {ball,targets}=actionLayout(match);
+  const position=point=>'--x:'+(point.x*100)+'%;--y:'+(point.y*100)+'%';
+  return '<div class="key-action"><h3>'+match.min+'′ · Action clé</h3><p>Fais glisser ton doigt du ballon vers la cible. Tu peux aussi toucher une cible.</p>'+
+    '<div class="action-field" data-action-field aria-label="Terrain de l’action clé" onpointerdown="beginActionGesture(event,this)" onpointermove="moveActionGesture(event,this)" onpointerup="endActionGesture(event,this)" onpointercancel="cancelActionGesture(this)">'+
+    '<span class="action-ball" style="'+position(ball)+'"></span><span class="action-trail"></span>'+
+    '<span class="action-defender" style="left:61%;top:48%"></span><span class="action-defender" style="left:80%;top:61%"></span>'+
+    targets.map(target=>'<button type="button" class="action-target" data-action="'+target.id+'" style="'+position(target)+
+      '" onclick="chooseKeyAction(this.dataset.action)">'+target.label+'</button>').join('')+
+    '</div><p><button onclick="simulateKeyAction()">Simuler cette action</button></p></div>';
+}
+function gesturePoint(event,field){
+  const bounds=field.getBoundingClientRect();
+  return {x:(event.clientX-bounds.left)/bounds.width,y:(event.clientY-bounds.top)/bounds.height};
+}
+function beginActionGesture(event,field){
+  if(!s.match?.keyAction||event.target.closest('button')||!event.isPrimary)return;
+  const point=gesturePoint(event,field), {ball}=actionLayout(s.match);
+  if(Math.hypot((point.x-ball.x)*field.clientWidth,(point.y-ball.y)*field.clientHeight)>42)return;
+  keyActionPointer={id:event.pointerId,match:s.match};
+  field.setPointerCapture(event.pointerId);
+  moveActionGesture(event,field);
+}
+function moveActionGesture(event,field){
+  if(keyActionPointer?.id!==event.pointerId||keyActionPointer.match!==s.match||!s.match.keyAction)return;
+  const point=gesturePoint(event,field), {ball}=actionLayout(s.match);
+  const x=(point.x-ball.x)*field.clientWidth, y=(point.y-ball.y)*field.clientHeight;
+  const trail=field.querySelector('.action-trail');
+  trail.style.cssText='left:'+(ball.x*100)+'%;top:'+(ball.y*100)+'%;width:'+Math.hypot(x,y)+'px;transform:rotate('+Math.atan2(y,x)+'rad)';
+}
+function cancelActionGesture(field){
+  keyActionPointer=null;
+  field.querySelector('.action-trail').style.width='0';
+}
+function endActionGesture(event,field){
+  if(keyActionPointer?.id!==event.pointerId||keyActionPointer.match!==s.match||!s.match.keyAction)return;
+  const point=gesturePoint(event,field), {ball,targets}=actionLayout(s.match);
+  const distance=target=>Math.hypot((point.x-target.x)*field.clientWidth,(point.y-target.y)*field.clientHeight);
+  cancelActionGesture(field);
+  if(distance(ball)<25)return;
+  const target=[...targets].sort((a,b)=>distance(a)-distance(b))[0];
+  suppressActionClick=true;
+  resolveKeyAction(target.id,clamp(1-distance(target)/120,0,1));
+  setTimeout(()=>{suppressActionClick=false;},0);
+}
+function chooseKeyAction(id){
+  if(!suppressActionClick)resolveKeyAction(id,.85);
+}
+function simulateKeyAction(){
+  const target=keyActionTargets[rnd(0,keyActionTargets.length-1)];
+  resolveKeyAction(target.id,.65);
+}
+function resolveKeyAction(id,accuracy){
+  const match=s.match;
+  if(!match?.keyAction||!keyActionTargets.some(target=>target.id===id))return;
+  delete match.keyAction;
+  const side=match.home?0:1, shot=id==='shot', cross=id==='cross';
+  const skill=shot?s.stats[1]:s.stats[2];
+  const opponentStrength=startingLineupAverage(match,1-side);
+  const chance=clamp((shot?.22:cross?.47:.72)+(skill-opponentStrength)*.005+(accuracy-.65)*.4,.08,.92);
+  const success=Math.random()<chance;
+  const teammates=liveLineups(match)[side].filter(player=>player.id!=='human'&&player.pos!=='GB'&&
+    match.min>player.start&&match.min<=player.start+player.minutes);
+  const recipient=teammates.find(player=>player.pos===(cross?'BU':'MC'))??teammates[0];
+  match.actions??={good:0,bad:0};
+  match.actions[success?'good':'bad']++;
+  if(shot){
+    addRoleStat(match,'shots');
+    if(success||Math.random()<accuracy*.56)addRoleStat(match,'onTarget');
+  }else if(success){
+    addRoleStat(match,cross?'crosses':'passes');
+    addRoleStat(match,'chances');
+  }
+  if(success&&(shot||recipient&&Math.random()<(cross?.35:.23))){
+    match.score[side]++;
+    if(shot)match.goals++;
+    else match.assists++;
+    logMatchGoal(match,side,shot?'scorer':'assist',recipient?.id);
+  }else{
+    const message=shot?'Tir sans but':success?(cross?'Centre réussi':'Passe réussie')+(recipient?' vers '+recipient.n:''):
+      cross?'Centre repoussé':'Passe interceptée';
+    match.feed.unshift(match.min+'′ · '+message+' · '+s.name);
+  }
+  match.rating=playerMatchRating(match);
+  save();render();
+}
 function openMatch(pair,cupRound,levels,europe,national){let home=pair[0]===(national?.nation??s.club);let opp=pair[home?1:0],available=!s.injury,starter=available&&(national?national.starter:selectionStatus().starter),sub=available&&!starter;s.match={pair,cupRound,levels,europe,national,home,opp,min:0,score:[0,0],goals:0,assists:0,roleStats:{},rating:6,minutes:0,available,on:starter?0:sub?rnd(60,70):99,off:starter&&Math.random()<.35?rnd(65,85):90,feed:[starter?'Tu es titulaire.':sub?'Tu commences sur le banc.':'Tu ne joueras pas ce match.']};paused=true;tab='Match';save();render()}
-function tick(draw=true){let m=s.match;if(!m)return;m.min++;let active=m.min>m.on&&m.min<=m.off;if(active)m.minutes++;let a=startingLineupAverage(m,0),b=startingLineupAverage(m,1);for(let i=0;i<2;i++){let own=i===(m.home?0:1),power=i===0?a-b:b-a;let prob=goalChance(power+((m.europe?.neutral||m.national?.knockout)?0:i===0?2:-2)+(own&&active&&m.on>0?clamp((gen()-(i===0?a:b))/11,-3,4):0));const keeper=!own&&active&&playerPosition()==='GB';if(keeper)m.actions??={good:0,bad:0};if(Math.random()<prob){m.score[i]++;if(keeper){addRoleStat(m,'conceded');m.actions.bad++;}let role='';if(own&&active&&playerPosition()!=='GB'){let r=Math.random();const defensive=['DC','DD','DG','MDC'].includes(playerPosition());if(r<clamp((defensive?.05:.22)+(s.stats[1]-base[s.level])*.004,.02,.45)){m.goals++;if(roleStatKeys(playerPosition()).includes('shots')){addRoleStat(m,'shots');addRoleStat(m,'onTarget');}role='scorer';}else if(r<(defensive?.22:.48)){m.assists++;if(roleStatKeys(playerPosition()).includes('chances'))addRoleStat(m,'chances');role='assist';}}logMatchGoal(m,i,role)}else if(keeper&&Math.random()<clamp(prob*2.7,.015,.15)){addRoleStat(m,'saves');m.actions.good++;}}if(active&&playerPosition()!=='GB'&&Math.random()<.20)ratePlayerAction(m);m.rating=playerMatchRating(m);logMatchSubstitutions(m);if(m.min===90&&((m.cupRound===14||m.cupRound&&s.level>frenchTopFlight)&&m.score[0]===m.score[1]||m.europe?.decider&&europeScoreTied(m.score,m.europe.decider)||m.national?.knockout&&m.score[0]===m.score[1])){m.duration=120;if(m.off===90&&m.on<90)m.off=120;m.feed.unshift("90′ Prolongation");}if(m.min>=(m.duration??90)){finish();return}if(draw){save();render()}}
+function tick(draw=true){let m=s.match;if(!m||m.keyAction)return;m.min++;let active=m.min>m.on&&m.min<=m.off;if(active)m.minutes++;let a=startingLineupAverage(m,0),b=startingLineupAverage(m,1);for(let i=0;i<2;i++){let own=i===(m.home?0:1),power=i===0?a-b:b-a;let prob=goalChance(power+((m.europe?.neutral||m.national?.knockout)?0:i===0?2:-2)+(own&&active&&m.on>0?clamp((gen()-(i===0?a:b))/11,-3,4):0));const keeper=!own&&active&&playerPosition()==='GB';if(keeper)m.actions??={good:0,bad:0};if(Math.random()<prob){m.score[i]++;if(keeper){addRoleStat(m,'conceded');m.actions.bad++;}let role='';if(own&&active&&playerPosition()!=='GB'){let r=Math.random();const defensive=['DC','DD','DG','MDC'].includes(playerPosition());if(r<clamp((defensive?.05:.22)+(s.stats[1]-base[s.level])*.004,.02,.45)){m.goals++;if(roleStatKeys(playerPosition()).includes('shots')){addRoleStat(m,'shots');addRoleStat(m,'onTarget');}role='scorer';}else if(r<(defensive?.22:.48)){m.assists++;if(roleStatKeys(playerPosition()).includes('chances'))addRoleStat(m,'chances');role='assist';}}logMatchGoal(m,i,role)}else if(keeper&&Math.random()<clamp(prob*2.7,.015,.15)){addRoleStat(m,'saves');m.actions.good++;}}if(active&&playerPosition()!=='GB'&&Math.random()<.20)ratePlayerAction(m);m.rating=playerMatchRating(m);logMatchSubstitutions(m);if(m.min===90&&((m.cupRound===14||m.cupRound&&s.level>frenchTopFlight)&&m.score[0]===m.score[1]||m.europe?.decider&&europeScoreTied(m.score,m.europe.decider)||m.national?.knockout&&m.score[0]===m.score[1])){m.duration=120;if(m.off===90&&m.on<90)m.off=120;m.feed.unshift("90′ Prolongation");}if(m.min>=(m.duration??90)){finish();return}if(draw&&active&&!m.disableKeyActions&&playerPosition()!=='GB'&&m.min<(m.duration??90)-1&&m.min-(m.lastKeyAction??-8)>=10&&Math.random()<.045){m.keyAction={variant:rnd(0,3)};m.lastKeyAction=m.min;}if(draw){save();render();if(m.keyAction)document.querySelector('.key-action')?.scrollIntoView({block:'nearest'});}}
 const xpPerLevel=1000, goalBonus=40, assistBonus=25;
 const matchXPScale=[[9,150],[8,120],[7,90],[6,60],[5,35],[0,20]];
 function playerLevel(xp=s.careerXP??0){
@@ -1065,8 +1174,8 @@ function progressionHTML(){
       return '<div class="row"><b>'+name+' · '+stat+'</b><div>'+buttons+'</div></div><div class="bar"><i style="width:'+stat+'%"></i></div>';
     }).join('')+'</section>';
 }
-function loop(){clearInterval(timer);if(!paused&&s.match&&tab==='Match')timer=setInterval(()=>tick(),Math.max(25,1000/speed))}
-function go(t){tab=t==='Transferts'&&seasonFinished()&&s.reviewedSeason!==s.year?'Bilan':t;paused=true;render()}function quick(){paused=true;let m=s.match;while(s.match===m&&m)tick(false);render()}
+function loop(){clearInterval(timer);if(!paused&&s.match&&!s.match.keyAction&&tab==='Match')timer=setInterval(()=>tick(),Math.max(25,1000/speed))}
+function go(t){tab=t==='Transferts'&&seasonFinished()&&s.reviewedSeason!==s.year?'Bilan':t;paused=true;render()}function quick(){paused=true;let m=s.match;if(m)delete m.keyAction;while(s.match===m&&m)tick(false);render()}
 function exportSave(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));a.download='football-career.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}async function importSave(el){try{let x=JSON.parse(await el.files[0].text());if(x.version!==1||!Array.isArray(x.stats)||x.stats.length!==6||!Array.isArray(x.fixtures)||!Array.isArray(x.table))throw Error();x.legends=[...new Map([...(s.legends??[]),...(Array.isArray(x.legends)?x.legends:[])].map(item=>[item.id,item])).values()];x.records=mergeCareerRecords(careerRecords(),x.records);x.careerStartedAt=Math.max(Date.now(),(s.careerStartedAt??0)+1);s=x;paused=true;save();go('Accueil')}catch(e){alert('Sauvegarde invalide')}}
 function matchStage(match){
   if(match.national)return nationalLabel(match.national);
@@ -1146,7 +1255,7 @@ if(tab==='Accueil'&&!s.retired){
     (winterWindow()?'<p><button onclick="go(&quot;Transferts&quot;)">Mercato d’hiver ouvert</button></p>':'')+'</section></div>';
 }
 if(tab==='Calendrier')h+=europeCalendarHTML()+'<section><h2>Calendrier du championnat</h2>'+s.fixtures.map((r,i)=>{let p=r.find(p=>p.includes(s.club));return '<div class="row"><small>J'+(i+1)+'</small><span>'+esc(p?p.join(' – '):'Exempt')+'</span><span>'+(i<s.round?'✓':i===s.round?'À jouer':'')+'</span></div>'}).join('')+'</section>';
-if(tab==='Match'){let m=s.match;if(m)h+='<p>'+esc(matchStage(m))+'</p>';if(!m)h+='<section><h2>'+(next?esc(next):'Aucun match en cours')+'</h2><button onclick="'+(next?'start()':"go('Transferts')")+'">'+(next?'Jouer le prochain match':'Fin de saison')+'</button>'+prematchStandings(upcoming)+'</section>';else{h+='<section><small>'+m.min+'′ · '+(paused?'PAUSE':'EN DIRECT')+'</small><div class="row match-teams">'+matchTeamHTML(m,0)+matchTeamHTML(m,1)+'</div><div class="score">'+m.score.join(' – ')+'</div>'+ (m.europe?.decider&&!m.europe.neutral?'<p>Cumulé · '+europeAggregate(m.score,m.europe.decider).join(' – ')+'</p>':'')+'<svg class="pitch" viewBox="0 0 320 180"><g fill="none" stroke="#fff" opacity=".8"><rect x="10" y="10" width="300" height="160"/><path d="M160 10V170M10 45H55V135H10M310 45H265V135H310"/><circle cx="160" cy="90" r="25"/></g>'+Array.from({length:22},(_,i)=>'<circle cx="'+(i<11?30+(i%4)*30:290-(i%4)*30)+'" cy="'+(22+(i%5)*32)+'" r="5" fill="'+(i===2?'#eaff55':i<11?'#e6f4ff':'#e56a69')+'"/>').join('')+'</svg><div class="grid">'+tile('Note',m.rating.toFixed(1))+tile('Buts',m.goals)+tile('Passes D.',m.assists)+tile('Minutes',m.minutes)+'</div><p><button onclick="paused=!paused;render()">'+(paused?'▶ Reprendre':'⏸ Pause')+'</button> <select onchange="speed=+this.value;loop()">'+[1,2,5,10,20].map(v=>'<option '+(v===speed?'selected':'')+' value="'+v+'">×'+v+'</option>').join('')+'</select> <button onclick="quick()">Simuler</button></p><div class="feed">'+m.feed.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div></section>'}}
+if(tab==='Match'){let m=s.match;if(m)h+='<p>'+esc(matchStage(m))+'</p>';if(!m)h+='<section><h2>'+(next?esc(next):'Aucun match en cours')+'</h2><button onclick="'+(next?'start()':"go('Transferts')")+'">'+(next?'Jouer le prochain match':'Fin de saison')+'</button>'+prematchStandings(upcoming)+'</section>';else{h+='<section><small>'+m.min+'′ · '+(paused?'PAUSE':'EN DIRECT')+'</small><div class="row match-teams">'+matchTeamHTML(m,0)+matchTeamHTML(m,1)+'</div><div class="score">'+m.score.join(' – ')+'</div>'+ (m.europe?.decider&&!m.europe.neutral?'<p>Cumulé · '+europeAggregate(m.score,m.europe.decider).join(' – ')+'</p>':'')+'<svg class="pitch" viewBox="0 0 320 180"><g fill="none" stroke="#fff" opacity=".8"><rect x="10" y="10" width="300" height="160"/><path d="M160 10V170M10 45H55V135H10M310 45H265V135H310"/><circle cx="160" cy="90" r="25"/></g>'+Array.from({length:22},(_,i)=>'<circle cx="'+(i<11?30+(i%4)*30:290-(i%4)*30)+'" cy="'+(22+(i%5)*32)+'" r="5" fill="'+(i===2?'#eaff55':i<11?'#e6f4ff':'#e56a69')+'"/>').join('')+'</svg><div class="grid">'+tile('Note',m.rating.toFixed(1))+tile('Buts',m.goals)+tile('Passes D.',m.assists)+tile('Minutes',m.minutes)+'</div><p><button onclick="paused=!paused;render()">'+(paused?'▶ Reprendre':'⏸ Pause')+'</button> <select onchange="speed=+this.value;loop()">'+[1,2,5,10,20].map(v=>'<option '+(v===speed?'selected':'')+' value="'+v+'">×'+v+'</option>').join('')+'</select> <button onclick="quick()">Simuler le match</button></p>'+(playerPosition()!=='GB'?'<p><label><input type="checkbox" '+(!m.disableKeyActions?'checked':'')+' onchange="s.match.disableKeyActions=!this.checked;if(!this.checked)delete s.match.keyAction;save();render()"> Actions clés</label></p>':'')+keyActionHTML(m)+'<div class="feed">'+m.feed.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div></section>'}}
 if(tab==='Classement')h+='<section><h2>'+names[s.level]+(s.poolLetter&&s.poolLetter!=='Unique'?' · Poule '+s.poolLetter:'')+'</h2><p><small>'+[canPromote(s.level)?'↑ Les deux premiers sont candidats à la montée':s.level===2?'Les divisions régionales de ce district restent à intégrer':'',s.level>0&&s.level<=frenchTopFlight?'↓ Les deux derniers sont candidats à la descente':''].filter(Boolean).join(' · ')+'</small></p><table><tr><th>#</th><th>Club</th><th>J</th><th>G</th><th>N</th><th>P</th><th>Diff</th><th>Pts</th></tr>'+sorted().map((t,i)=>'<tr class="'+(t.n===s.club?'me':'')+'"><td>'+(i+1)+'</td><td>'+esc(t.n)+rankBadge(s.level,i+1,s.table.length,s.district||'provence',sorted())+'</td><td>'+t.j+'</td><td>'+t.w+'</td><td>'+t.d+'</td><td>'+t.l+'</td><td>'+(t.gf-t.ga)+'</td><td>'+t.p+'</td></tr>').join('')+'</table></section>'+leadersHTML();
 if(tab==='Progression')h+=progressionHTML();
 if(tab==='Bilan')h+=seasonReviewHTML();
@@ -1341,13 +1450,13 @@ function liveLineups(match){
   liveLineupCache.set(match,{duration,teams});
   return teams;
 }
-function logMatchGoal(match,side,role){
+function logMatchGoal(match,side,role,recipientId){
   const players=liveLineups(match)[side].filter(p=>p.minutes&&p.pos!=='GB'&&match.min>p.start&&match.min<=p.start+p.minutes);
   const human=players.find(p=>p.id==='human');
   const teammates=players.filter(p=>p.id!=='human');
   const attackers=teammates.filter(p=>['AG','AD','BU','MC','MOC'].includes(p.pos));
   const candidates=attackers.length&&Math.random()<.8?attackers:teammates;
-  const scorer=role==='scorer'&&human?human:candidates[rnd(0,candidates.length-1)];
+  const scorer=role==='scorer'&&human?human:teammates.find(player=>player.id===recipientId)??candidates[rnd(0,candidates.length-1)];
   const potentialAssists=teammates.filter(p=>p!==scorer);
   const assist=role==='assist'&&human?human:Math.random()<.78?potentialAssists[rnd(0,potentialAssists.length-1)]:null;
   (match.goalLog??=[]).push({min:match.min,side,role,scorerId:scorer.id,assistId:assist?.id??null});
@@ -2174,7 +2283,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.72';
+const gameVersion='1.73';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
