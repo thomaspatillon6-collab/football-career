@@ -1870,9 +1870,13 @@ function europeanResults(index,includeLeaders=true){
   }
   for(let day=0;day<matchdays;day++){
     if(s.round<europeDeadline(day,total))break;
-    for(const [a,b] of schedule[day]){
+    const fixtures=schedule[day];
+    const playerFixture=index===0&&own?fixtures.find(pair=>pair.includes(own)):null;
+    const dayFixtures=playerFixture?[playerFixture,...fixtures.filter(pair=>pair!==playerFixture)]:fixtures;
+    for(const [a,b] of dayFixtures){
       const game=match(a,b,day,'Journée '+(day+1),day);
       if(game)record(a,b,...game.score,teams);
+      if(index===0&&pending)break;
     }
     if(pending)break;
     played++;
@@ -2029,7 +2033,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.69';
+const gameVersion='1.70';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
