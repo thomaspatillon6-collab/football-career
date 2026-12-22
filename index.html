@@ -229,6 +229,63 @@ function prepareWinterCup(){
    advanceCup(cup);
  }
 }
+let applicationLevel=null, applicationDistrict='', applicationPoolLetter='';
+function summerApplicationsOpen(){
+  return !s.retired&&!s.formativeExtension&&!retirementDue()&&seasonFinished()&&s.reviewedSeason===s.year;
+}
+function directTransferPools(){
+  const level=applicationLevel??s.level;
+  return poolsFor(level,applicationDistrict||s.district||'provence');
+}
+function directTransferPool(){
+  const pools=directTransferPools();
+  return pools.find(pool=>pool.letter===applicationPoolLetter)??pools[0];
+}
+function directTransferOffer(request){
+  if(!request?.accepted)return null;
+  const pool=competitionPools.find(item=>poolKey(item)===request.destination);
+  if(!pool||!seasonMovements().membership[poolKey(pool)]?.includes(request.club))return null;
+  return {club:request.club,pool,starter:request.starter,wage:request.wage};
+}
+function requestDirectTransfer(club){
+  if(!summerApplicationsOpen())return;
+  const origin=directTransferPool();
+  if(!origin?.clubs.includes(club)||club===s.club)return;
+  const requests=s.transferApplications??=[];
+  if(requests.some(item=>item.club===club&&item.origin===poolKey(origin)))return;
+  const pool=nextClubPool(origin,club);
+  const players=matchRoster(club,pool.level).slice(0,11);
+  const teamRating=players.reduce((sum,player)=>sum+player.gen,0)/players.length;
+  const positionalRating=positionRating(club,pool.level)||Math.round(teamRating);
+  const form=s.season.apps>=8?clamp(Math.floor((s.season.rating/s.season.apps-6.5)*2),0,2):0;
+  const minimum=Math.ceil(Math.max(teamRating-7,positionalRating-9))-form;
+  const accepted=gen()>=minimum;
+  const starter=gen()>=positionalRating;
+  requests.push({club,origin:poolKey(origin),destination:poolKey(pool),accepted,starter,minimum,
+    wage:accepted?contractOfferWage(club,pool.level,starter):null});
+  save();render();
+}
+function directTransferHTML(){
+  const level=applicationLevel??s.level;
+  const pools=directTransferPools(), pool=directTransferPool();
+  const requests=s.transferApplications??[];
+  const available=(pool?.clubs??[]).filter(club=>club!==s.club&&!requests.some(item=>item.club===club&&item.origin===poolKey(pool)));
+  return '<section><h2>Demander un transfert</h2><p>Ton général '+gen()+'/99 · Le club compare ton niveau à son effectif et à la concurrence à ton poste.</p>'+
+    '<label>Division <select onchange="applicationLevel=+this.value;applicationPoolLetter=\'\';render()">'+
+    names.map((name,index)=>'<option value="'+index+'" '+(index===level?'selected':'')+'>'+name+'</option>').join('')+'</select></label> '+
+    (level<3?'<label>District '+districtSelect(applicationDistrict||s.district||'provence','applicationDistrict')+'</label> ':'')+
+    (pools.length>1?'<label>Poule <select onchange="applicationPoolLetter=this.value;render()">'+pools.map(item=>'<option '+(item===pool?'selected':'')+'>'+esc(item.letter)+'</option>').join('')+'</select></label> ':'')+
+    (available.length?'<form onsubmit="requestDirectTransfer(this.elements.club.value);return false"><label>Club <select name="club">'+
+      [...available].sort((a,b)=>a.localeCompare(b,'fr')).map(club=>'<option>'+esc(club)+'</option>').join('')+
+      '</select></label> <button type="submit">Envoyer la demande</button></form>':'<p>Aucun autre club disponible dans cette poule.</p>')+
+    requests.map((request,index)=>{
+      const offer=directTransferOffer(request);
+      return '<p><b>'+esc(request.club)+'</b> · '+(offer?
+        'Demande acceptée · '+names[offer.pool.level]+' · '+(offer.starter?'Titulaire':'Remplaçant')+' · '+euros.format(offer.wage)+
+        ' par journée <button onclick="nextSeason(-3,'+index+')">Signer</button>':
+        'Demande refusée · Général minimum '+request.minimum+'/99')+'</p>';
+    }).join('')+'</section>';
+}
 function seasonOffers(){
   if(s.round<s.fixtures.length)return [];
   const {apps,minutes,goals,assists,rating}=s.season;
@@ -458,16 +515,18 @@ function legendsHTML(){
           '<p>'+esc(trophy.title)+' · '+esc(trophy.team)+' · '+trophy.year+'–'+(trophy.year+1)+'</p>').join('')+'</details>':'')+'</details>';
     }).join('')+'</section>';
 }
-function nextSeason(i=-1){
+function nextSeason(i=-1,applicationIndex=-1){
   if(s.retired||!seasonFinished()||s.reviewedSeason!==s.year)return;
   const homecoming=i===-2&&retirementDue()&&!s.formativeExtension&&s.age+1<45&&formativeReturnOffer();
   if(retirementDue()&&!homecoming)return;
   if(s.formativeExtension&&i!==-1)return;
+  const application=i===-3?directTransferOffer(s.transferApplications?.[applicationIndex]):null;
+  if(i===-3&&!application)return;
   recoverCareerTrophies();
   championsCareerStats();
   rememberLeagueTitle();
   archiveSeasonAwards();
-  const outcome=seasonOutcome(), offer=homecoming||(!s.formativeExtension?seasonOffers()[i]:null);
+  const outcome=seasonOutcome(), offer=homecoming||application||(!s.formativeExtension?seasonOffers()[i]:null);
   const bonuses=seasonBonusAmounts(outcome);
   s.money+=bonuses.topScorer+bonuses.promotion;
   if(bonuses.topScorer)s.news.unshift('Prime de meilleur buteur · '+euros.format(bonuses.topScorer));
@@ -497,6 +556,7 @@ function nextSeason(i=-1){
   delete s.winterMove;
   delete s.winterOrigin;
   delete s.loan;
+  delete s.transferApplications;
   s.table=[];
   league(target?.letter);
   tab='Accueil';
@@ -810,7 +870,7 @@ if(tab==='Classement')h+='<section><h2>'+names[s.level]+(s.poolLetter&&s.poolLet
 if(tab==='Progression')h+=progressionHTML();
 if(tab==='Bilan')h+=seasonReviewHTML();
 if(tab==='Transferts'&&(s.retired||retirementDue()||s.formativeExtension))h+=careerEndHTML();
-else if(tab==='Transferts'){const outcome=next?null:seasonOutcome(), offers=seasonOffers();h+='<section>'+winterMarketHTML()+'</section>';h+='<section><h2>Offres de clubs</h2><p>Les offres arrivent à la fin de saison, selon tes minutes, ta note moyenne, tes buts et tes passes. Une très grosse saison peut attirer des clubs jusqu’à trois divisions au-dessus. Des clubs jusqu’à trois divisions en dessous peuvent aussi te contacter.</p>'+ (offers.length?offers.map((o,i)=>'<p>'+esc(o.club)+' · '+names[o.level]+(o.international?' · International':divisionDirection(s.level,o.level)>0?' · +'+(foreignSecond(s.level)?1:o.level-s.level)+' division'+(!foreignSecond(s.level)&&o.level-s.level>1?'s':''):'')+' · <b>'+(o.starter?'Titulaire':'Remplaçant')+'</b> · '+euros.format(o.wage)+' par journée · '+offerWageChange(o.wage)+' <button '+(next?'disabled':'')+' onclick="nextSeason('+i+')">Signer</button><br>'+contractBonusesHTML(o.wage)+'</p>').join(''):'<p>Aucune offre pour le moment.</p>')+(outcome?'<p><b>'+outcome.status+' en '+names[outcome.division]+'</b> · '+esc(s.club)+' termine '+(outcome.place+1)+'e.</p>'+seasonBonusHTML(seasonBonusAmounts(outcome))+renewalHTML(outcome):'')+'</section>';}
+else if(tab==='Transferts'){const outcome=next?null:seasonOutcome(), offers=seasonOffers();h+='<section>'+winterMarketHTML()+'</section>';if(outcome&&summerApplicationsOpen())h+=directTransferHTML();h+='<section><h2>Offres de clubs</h2><p>Les offres arrivent à la fin de saison, selon tes minutes, ta note moyenne, tes buts et tes passes. Une très grosse saison peut attirer des clubs jusqu’à trois divisions au-dessus. Des clubs jusqu’à trois divisions en dessous peuvent aussi te contacter.</p>'+ (offers.length?offers.map((o,i)=>'<p>'+esc(o.club)+' · '+names[o.level]+(o.international?' · International':divisionDirection(s.level,o.level)>0?' · +'+(foreignSecond(s.level)?1:o.level-s.level)+' division'+(!foreignSecond(s.level)&&o.level-s.level>1?'s':''):'')+' · <b>'+(o.starter?'Titulaire':'Remplaçant')+'</b> · '+euros.format(o.wage)+' par journée · '+offerWageChange(o.wage)+' <button '+(next?'disabled':'')+' onclick="nextSeason('+i+')">Signer</button><br>'+contractBonusesHTML(o.wage)+'</p>').join(''):'<p>Aucune offre pour le moment.</p>')+(outcome?'<p><b>'+outcome.status+' en '+names[outcome.division]+'</b> · '+esc(s.club)+' termine '+(outcome.place+1)+'e.</p>'+seasonBonusHTML(seasonBonusAmounts(outcome))+renewalHTML(outcome):'')+'</section>';}
 if(tab==='Sélection')h+=nationalHTML();
 if(tab==='Palmarès')h+=palmaresHTML();
 if(tab==='Légendes')h+=legendsHTML();
@@ -1800,7 +1860,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.60';
+const gameVersion='1.61';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
