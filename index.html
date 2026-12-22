@@ -1419,7 +1419,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.50';
+const gameVersion='1.51';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
@@ -1529,10 +1529,9 @@ function nationalEvents(year,federation){
  return events;
 }
 function nationalEligibility(){
- const recent=(s.history??[]).slice(0,10).filter(match=>match.minutes>0);
- const average=recent.length?recent.reduce((sum,match)=>sum+Number(match.note),0)/recent.length:0;
- const threshold=playerNation().strength;
- return {average,apps:recent.length,called:recent.length>=5&&average>=6.8&&gen()+Math.max(0,average-6.8)*4>=threshold-8};
+ const overall=gen();
+ const threshold=playerNation().strength-8;
+ return {overall,threshold,called:overall>=threshold};
 }
 function nationalGroups(teams,seed,groupSize){
  const ordered=[...teams].sort((a,b)=>b.strength-a.strength||hash(seed+a.code)-hash(seed+b.code));
@@ -1596,14 +1595,13 @@ function nationalEventResults(id,index,events){
  const nation=playerNation(), config=nationalCompetitions[id], seed=[s.year,id].join(':');
  const teams=nationalField(id,s.year,nation.federation);
  const eligible=nationalEligibility(), played=s.nationalGames??{};
- const alreadyCalled=Object.keys(played).some(key=>key.startsWith(seed+':'));
  let pending=null, champion=null, eliminated=false;
  function play(a,b,label,stage,knockout){
    const key=[seed,label,a,b].join(':');
    const own=[a,b].includes(nation.code);
    const deadline=Math.min(s.fixtures.length-1,Math.floor(s.fixtures.length*(index+(stage+1)/12)/events.length));
    if(s.round<deadline)return null;
-   if(own&&(alreadyCalled||eligible.called)&&!played[key]){
+   if(own&&eligible.called&&!played[key]){
      pending??={id,key,pair:[a,b].map(code=>nationByCode.get(code).name),label,nation:nation.name,
        knockout,starter:gen()>=nation.strength-2};
      return null;
@@ -1641,7 +1639,7 @@ function nationalEventResults(id,index,events){
 let nationalPreviewCache;
 function nationalSeason(){
  const nation=playerNation(), events=nationalEvents(s.year,nation.federation);
- const key=[s.year,s.round,nation.code,gen(),s.history?.length].join('|');
+ const key=[s.year,s.round,nation.code,gen()].join('|');
  if(nationalPreviewCache?.state===s&&nationalPreviewCache.key===key&&nationalPreviewCache.games===s.nationalGames)return nationalPreviewCache.results;
  const results=events.map((id,index)=>({id,...nationalEventResults(id,index,events)}));
  nationalPreviewCache={state:s,key,games:s.nationalGames,results};
@@ -1670,7 +1668,7 @@ function nationalHTML(){
  return '<section><h2>Sélection nationale</h2>'+
    (editable?'<p><label>Nationalité <select onchange="setNationality(this.value)">'+nationOptions(nation.code)+'</select></label></p>':'')+
    '<p><b>'+esc(nation.name)+'</b> · '+nation.federation+' · '+stats.caps+' sélections · '+stats.goals+' buts · '+stats.assists+' passes D.</p>'+
-   '<p>'+ (eligible.called?'Tu es éligible à une convocation.':'Pour être convoqué, joue au moins 5 des 10 derniers matchs de club, obtiens 6,8 de moyenne et rapproche-toi du niveau de la sélection.')+'</p>'+
+   '<p>'+ (eligible.called?'Tu es éligible à une convocation.':'Ton général est encore sous le seuil de convocation.')+'</p><p>Ton général <b>'+eligible.overall+'/99</b> · Seuil de convocation <b>'+eligible.threshold+'/99</b></p>'+
    (nationalSeason().map(result=>'<h3>'+nationalCompetitions[result.id].title+'</h3>'+
       (result.pending?'<p>'+esc(result.pending.label+' · '+result.pending.pair.join(' – '))+
         (nextNational()?.key===result.pending.key&&!s.match&&!cupDue()&&!nextEuropean()?' <button onclick="start()">Jouer le match</button>':'')+'</p>':'')+
