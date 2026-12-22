@@ -1432,7 +1432,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.52';
+const gameVersion='1.53';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
@@ -1527,19 +1527,28 @@ function setNationality(code){
 }
 function nationalEvents(year,federation){
  const cycle=year%4, events=[];
- if(cycle===1)events.push('worldQual');
- if(cycle===2)events.push('world');
+ if(cycle===1)events.push('worldQual','world');
  if(federation==='UEFA'){
-   if(cycle===3)events.push('euroQual');
-   if(cycle===0)events.push('euro');
-   if(cycle===1||cycle===3)events.push('nations');
+   if(cycle===3)events.push('euroQual','euro');
+   if(cycle===0||cycle===2)events.push('nations');
  }
  if(federation==='CAF'&&year%2)events.push('can');
- if(federation==='CONMEBOL'&&cycle===0)events.push('copa');
- if(federation==='AFC'&&cycle===3)events.push('asia');
- if(federation==='CONCACAF'&&year%2)events.push(cycle===1?'gold':'concacaf');
- if(federation==='OFC'&&cycle===0)events.push('oceania');
+ if(federation==='CONMEBOL'&&cycle===3)events.push('copa');
+ if(federation==='AFC'&&cycle===2)events.push('asia');
+ if(federation==='CONCACAF')events.push(year%2?'gold':'concacaf');
+ if(federation==='OFC'&&cycle===3)events.push('oceania');
+ // Keep an edition accessible if the player already started it before the calendar update.
+ if(year===s.year){
+   const playedEvents=new Set(Object.keys(s.nationalGames??{}).filter(key=>key.startsWith(year+':')).map(key=>key.split(':')[1]));
+   for(const id of playedEvents)if(Object.hasOwn(nationalCompetitions,id)&&!events.includes(id))events.push(id);
+ }
  return events;
+}
+function nationalDeadline(id,stage,knockout){
+ const length=s.fixtures.length;
+ if(!nationalCompetitions[id].qualifier&&(knockout||!['nations','concacaf'].includes(id)))return length;
+ const dates=['nations','concacaf'].includes(id)?[.14,.37,.62,.87]:[.10,.28,.46,.64,.82,.92];
+ return Math.min(length-1,Math.floor(length*dates[Math.min(stage,dates.length-1)]));
 }
 function nationalEligibility(){
  const overall=gen();
@@ -1598,38 +1607,46 @@ const worldQualificationSlots={UEFA:16,CAF:9,AFC:8,CONCACAF:6,CONMEBOL:7,OFC:2};
 function nationalField(id,year,federation){
  const teams=nations.filter(team=>team.federation===federation);
  if(id==='world'){
-   return Object.entries(worldQualificationSlots).flatMap(([region,count])=>nationalQualifiers(year-1,'worldQual',region).slice(0,count));
+   return Object.entries(worldQualificationSlots).flatMap(([region,count])=>nationalQualifiers(year%4===1?year:year-1,'worldQual',region).slice(0,count));
  }
- if(id==='euro')return nationalQualifiers(year-1,'euroQual',federation).slice(0,24);
+ if(id==='euro')return nationalQualifiers(year%4===3?year:year-1,'euroQual',federation).slice(0,24);
  const limits={can:24,asia:24,gold:16,concacaf:16,oceania:8};
  return limits[id]?[...teams].sort((a,b)=>b.strength-a.strength).slice(0,limits[id]):teams;
 }
-function nationalEventResults(id,index,events){
+function nationalEventResults(id){
  const nation=playerNation(), config=nationalCompetitions[id], seed=[s.year,id].join(':');
+ if(!config.qualifier&&!['nations','concacaf'].includes(id)&&s.round<s.fixtures.length){
+   return {nextRound:s.fixtures.length};
+ }
  const teams=nationalField(id,s.year,nation.federation);
  const eligible=nationalEligibility(), played=s.nationalGames??{};
- let pending=null, champion=null, eliminated=false;
+ let pending=null, champion=null, eliminated=false, nextRound=null;
  function play(a,b,label,stage,knockout){
    const key=[seed,label,a,b].join(':');
    const own=[a,b].includes(nation.code);
-   const deadline=Math.min(s.fixtures.length-1,Math.floor(s.fixtures.length*(index+(stage+1)/12)/events.length));
-   if(s.round<deadline)return null;
-   if(own&&eligible.called&&!played[key]){
+   const deadline=nationalDeadline(id,stage,knockout);
+   if(played[key])return played[key];
+   if(s.round<deadline){
+     if(own&&(nextRound===null||deadline<nextRound))nextRound=deadline;
+     return null;
+   }
+   const duringBreak=deadline===s.fixtures.length||s.round===deadline;
+   if(own&&eligible.called&&duringBreak){
      pending??={id,key,pair:[a,b].map(code=>nationByCode.get(code).name),label,nation:nation.name,
        knockout,starter:gen()>=nation.strength-2};
      return null;
    }
-   return played[key]??nationalBackgroundScore(nationByCode.get(a),nationByCode.get(b),key,knockout);
+   return nationalBackgroundScore(nationByCode.get(a),nationByCode.get(b),key,knockout);
  }
  const group=nationalGroupStage(teams,seed,play,config.qualifier?6:4);
- const lastGroupDeadline=Math.min(s.fixtures.length-1,Math.floor(s.fixtures.length*(index+group.days/12)/events.length));
+ const lastGroupDeadline=nationalDeadline(id,group.days-1,false);
  const ownTable=group.tables.find(table=>table.some(row=>row.n===nation.code));
  if(config.qualifier){
    const slots=id==='euroQual'?24:worldQualificationSlots[nation.federation];
    const qualified=s.round>=lastGroupDeadline&&!pending?group.ranked.slice(0,slots).includes(nation):null;
-   return {pending,ownTable,qualified};
+   return {pending,ownTable,qualified,nextRound};
  }
- if(pending||s.round<lastGroupDeadline)return {pending,ownTable};
+ if(pending||s.round<lastGroupDeadline)return {pending,ownTable,nextRound};
  let field=group.ranked.slice(0,config.knockout);
  eliminated=teams.includes(nation)&&!field.includes(nation);
  const labels={32:'16es de finale',16:'8es de finale',8:'Quarts de finale',4:'Demi-finales',2:'Finale'};
@@ -1647,14 +1664,14 @@ function nationalEventResults(id,index,events){
    field=next;
    if(field.length===1)champion=field[0];
  }
- return {pending,ownTable,champion,eliminated};
+ return {pending,ownTable,champion,eliminated,nextRound};
 }
 let nationalPreviewCache;
 function nationalSeason(){
  const nation=playerNation(), events=nationalEvents(s.year,nation.federation);
  const key=[s.year,s.round,nation.code,gen()].join('|');
  if(nationalPreviewCache?.state===s&&nationalPreviewCache.key===key&&nationalPreviewCache.games===s.nationalGames)return nationalPreviewCache.results;
- const results=events.map((id,index)=>({id,...nationalEventResults(id,index,events)}));
+ const results=events.map(id=>({id,...nationalEventResults(id)}));
  nationalPreviewCache={state:s,key,games:s.nationalGames,results};
  return results;
 }
@@ -1697,9 +1714,12 @@ function nationalHTML(){
    (nationalSeason().map(result=>'<h3>'+nationalCompetitions[result.id].title+'</h3>'+
       (result.pending?'<p>'+esc(result.pending.label+' · '+result.pending.pair.join(' – '))+
         (nextNational()?.key===result.pending.key&&!s.match&&!cupDue()&&!nextEuropean()?' <button onclick="start()">Jouer le match</button>':'')+'</p>':'')+
+      (!result.pending&&result.nextRound!==null?
+        '<p>'+ (result.nextRound===s.fixtures.length?'Phase finale après la saison de club':
+          'Prochaine trêve avant la J'+(result.nextRound+1)+' de championnat')+'</p>':'')+
       (result.qualified===true?'<p>Sélection qualifiée</p>':result.qualified===false?'<p>Sélection non qualifiée</p>':'')+
       (result.champion?'<p>Vainqueur · '+esc(result.champion.name)+'</p>':result.eliminated?'<p>Sélection éliminée</p>':'')+
-      (result.ownTable?competitionStandings(result.ownTable.map(row=>({...row,n:nationByCode.get(row.n).name}))):'<p>Sélection absente de cette édition.</p>')
+      (result.ownTable?competitionStandings(result.ownTable.map(row=>({...row,n:nationByCode.get(row.n).name}))):result.nextRound!=null?'':'<p>Sélection absente de cette édition.</p>')
    ).join('')||'<p>Aucune compétition internationale pour ta sélection cette saison.</p>')+nationalSquadHTML(nation)+'</section>';
 }
 
