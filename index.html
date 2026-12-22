@@ -1,11 +1,12 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Football Career</title><style>
-:root{color-scheme:light;--page:#f4f5ef;--panel:#fff;--line:#d5ded4;--ink:#17251d;--muted:#53675b;--accent:#216449;--control:#ebf1e9}
+:root{color-scheme:light;--page:#e8e9df;--panel:#f8f6ed;--line:#cbd4c8;--ink:#17251d;--muted:#53675b;--accent:#216449;--control:#e2ebe1;--sage:#e5eee4;--forest:#183e31}
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
 main{width:min(100%,1080px);margin:auto;padding:18px 24px 48px}
-header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:4px 0 16px}
+header{display:flex;justify-content:space-between;align-items:center;background:var(--forest);color:#fff9e9;border-radius:7px;padding:17px 20px;border-bottom:3px solid #c5dba5}
+header>small,.game-credit{color:#d6e8c1}
 h1,h2,.score{font-family:"Arial Narrow","Roboto Condensed",system-ui,sans-serif;font-weight:800;letter-spacing:-.035em}
-.game-credit{display:block;color:var(--accent);font-weight:650;font-size:12px;letter-spacing:.04em;margin-bottom:6px}
+.game-credit{display:block;font-weight:650;font-size:12px;letter-spacing:.04em;margin-bottom:6px}
 h1{font-size:clamp(23px,4vw,36px);line-height:1;margin:0;text-transform:uppercase}
 h2{font-size:clamp(20px,3vw,27px);line-height:1.15;margin:0 0 14px}
 h3{font-size:16px;margin:20px 0 8px}p{margin:10px 0}
@@ -13,14 +14,14 @@ small{color:var(--muted)}
 .career-line{display:block;margin:12px 0 9px}
 nav{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;border-bottom:1px solid var(--line);margin:0 0 18px}
 nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;white-space:nowrap;min-height:44px}
-nav button.active{color:var(--accent);border-bottom-color:var(--accent);background:transparent}
+nav button.active{color:var(--accent);border-bottom-color:var(--accent);background:#d6e7d8}
 button,select,input{font:inherit;border:1px solid var(--line);border-radius:5px;padding:8px 11px;background:var(--control);color:var(--ink);min-height:40px;max-width:100%}
 button{cursor:pointer}button:hover:not(:disabled){border-color:var(--muted)}button:disabled{opacity:.45}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:750}
 section{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:18px;margin:12px 0}
 .dashboard{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;align-items:start}
-.dashboard section{margin:0}.next-match{border-top:3px solid var(--accent)}
+.dashboard section{margin:0}.dashboard section:not(.next-match){background:var(--sage)}.next-match{border-top:3px solid var(--accent)}
 .next-match h3{margin:22px 0 10px}.next-match .primary{margin:3px 0 6px}
 .fixture-title{overflow-wrap:anywhere;line-height:1.2}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:0}
@@ -29,8 +30,8 @@ section{min-width:0;background:var(--panel);border:1px solid var(--line);border-
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:9px 0}
 table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 td,th{text-align:left;padding:8px 4px;border-bottom:1px solid var(--line)}
-th{color:var(--muted);font-weight:650}td{overflow-wrap:anywhere}
-tr.me{color:var(--accent);background:#e2f1e5;font-weight:750}
+th{color:var(--muted);font-weight:650}thead{background:#e2e9dc}tbody tr:nth-child(even):not(.me){background:#efefe5}td{overflow-wrap:anywhere}
+tr.me{color:var(--accent);background:#d1e6d3;font-weight:750}
 .bar{height:5px;background:var(--line);border-radius:2px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
 .score{text-align:center;font-size:clamp(36px,8vw,64px);font-variant-numeric:tabular-nums;line-height:1.12;margin:10px 0}
 .pitch{background:repeating-linear-gradient(90deg,#2c5e40 0 12.5%,#345f42 12.5% 25%);border-radius:4px;width:100%;max-height:230px}
@@ -998,7 +999,7 @@ function careerNavigation(){
     '<button type="button" class="'+(tab===label?'active':'')+'"'+(tab===label?' aria-current="page"':'')+
     ' onclick="go(this.textContent)">'+label+'</button>').join('')+'</nav>';
 }
-function render(){let h='<header><div><small class="game-credit">by thomas patillon</small><h1>Football Career</h1></div><small>V'+gameVersion+'</small></header>'+updateBanner()+'<aside id="save-warning" role="status" '+(saveWarning?'':'hidden')+'>Sauvegarde automatique impossible dans ce navigateur. <button onclick="exportSave()">Exporter ma carrière</button></aside>';if(!s.started||tab==='Nouvelle carrière'){document.getElementById('app').innerHTML=h+'<section><h2>Créer ton joueur</h2><form onsubmit="startCareer();return false"><p><label>Prénom <input id="first-name" autocomplete="given-name" required maxlength="40" value="'+esc(playerDraft.first)+'" oninput="playerDraft.first=this.value"></label></p><p><label>Nom <input id="last-name" autocomplete="family-name" required maxlength="40" value="'+esc(playerDraft.last)+'" oninput="playerDraft.last=this.value"></label></p><p>16 ans</p>'+careerSetupHTML()+'<label>Club de départ <select id="club">'+poolsFor(playerDraft.level,startDistrict,true).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option data-pool="'+esc(pool.letter)+'">'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" type="submit">Commencer la carrière</button></p></form>'+(s.started?'<p><button onclick="exportSave()">Exporter la sauvegarde actuelle</button> <button onclick="go(\'Accueil\')">Revenir à ma carrière</button></p>':'')+'<small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
+function render(){let h='<header><div><small class="game-credit">by THOMAS PATILLON</small><h1>Football Career</h1></div><small>V'+gameVersion+'</small></header>'+updateBanner()+'<aside id="save-warning" role="status" '+(saveWarning?'':'hidden')+'>Sauvegarde automatique impossible dans ce navigateur. <button onclick="exportSave()">Exporter ma carrière</button></aside>';if(!s.started||tab==='Nouvelle carrière'){document.getElementById('app').innerHTML=h+'<section><h2>Créer ton joueur</h2><form onsubmit="startCareer();return false"><p><label>Prénom <input id="first-name" autocomplete="given-name" required maxlength="40" value="'+esc(playerDraft.first)+'" oninput="playerDraft.first=this.value"></label></p><p><label>Nom <input id="last-name" autocomplete="family-name" required maxlength="40" value="'+esc(playerDraft.last)+'" oninput="playerDraft.last=this.value"></label></p><p>16 ans</p>'+careerSetupHTML()+'<label>Club de départ <select id="club">'+poolsFor(playerDraft.level,startDistrict,true).map(pool=>'<optgroup label="Poule '+pool.letter+'">'+pool.clubs.map(n=>'<option data-pool="'+esc(pool.letter)+'">'+esc(n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><p><button class="primary" type="submit">Commencer la carrière</button></p></form>'+(s.started?'<p><button onclick="exportSave()">Exporter la sauvegarde actuelle</button> <button onclick="go(\'Accueil\')">Revenir à ma carrière</button></p>':'')+'<small>Poules 2026–2027. Effectifs de joueurs et résultats simulés.</small></section>';return}
 ensureEconomy();
 h+='<small class="career-line">'+esc(s.club)+' · '+names[s.level]+' · '+s.year+'/'+(s.year+1)+' · '+s.age+' ans</small>'+careerNavigation();
 let tile=(n,v)=>'<div class="tile"><small>'+n+'</small><b>'+v+'</b></div>';
@@ -2028,7 +2029,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.67';
+const gameVersion='1.68';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
