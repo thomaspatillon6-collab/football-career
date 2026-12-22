@@ -1114,7 +1114,7 @@ function upcomingMatch(){
     return {cupRound,pair:cup.pending?.map(team=>team[0])};
   }
   const local=nextLocalCup();
-  if(local)return {localCup:local,pair:local.pair};
+  if(local)return {localCup:local,pair:local.pair,levels:local.pending?.map(team=>team[1])};
   const europe=nextEuropean();
   if(europe)return {europe,pair:europe.pair};
   const national=nextNational();
@@ -1144,7 +1144,10 @@ function prematchStandings(match){
   if(table?.length){
     return '<h3>Classement · '+esc(matchStage(match))+'</h3>'+competitionStandings(table,own);
   }
-  const fixture=match.pair?.map(team=>team===own?'<strong style="color:var(--accent)">'+esc(team)+'</strong>':esc(team)).join(' – ');
+  const fixture=match.pair?.map((team,side)=>{
+    const label=esc(team)+(match.localCup&&match.levels?.[side]!=null?' ('+esc(names[match.levels[side]])+')':'');
+    return team===own?'<strong style="color:var(--accent)">'+label+'</strong>':label;
+  }).join(' – ');
   const firstLeg=match.europe?.label.endsWith('Retour')&&match.europe.decider;
   return '<h3>Élimination directe</h3><p>'+(fixture??'<strong>'+esc(own)+'</strong> · Exempt à ce tour')+'</p>'+
     (firstLeg?'<p>Score de l’aller · '+firstLeg[1]+' – '+firstLeg[0]+' ('+esc(match.pair.slice().reverse().join(' – '))+')</p>':'');
@@ -1686,7 +1689,7 @@ function startingLineupAverage(match,side){
 }
 function matchTeamHTML(match,side){
   const club=match.pair[side], level=matchLevel(match,side);
-  return '<div><b>'+esc(club)+'</b>'+(match.cupRound?'<small>'+esc(names[level])+'</small>':'')+
+  return '<div><b>'+esc(club)+'</b>'+((match.cupRound||match.localCup)?'<small>'+esc(names[level])+'</small>':'')+
     '<small>Moyenne du onze <strong>'+startingLineupAverage(match,side).toLocaleString('fr-FR')+'/99</strong></small></div>';
 }
 function cupDue(){
@@ -2299,7 +2302,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.75';
+const gameVersion='1.76';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
