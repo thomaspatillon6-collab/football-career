@@ -457,7 +457,7 @@ function retireCareer(){
   if(s.retired||!retirementDue()||s.reviewedSeason!==s.year)return;
   recoverCareerTrophies();rememberLeagueTitle();archiveSeasonAwards();
   const bonuses=seasonBonusAmounts(seasonOutcome());
-  s.money+=bonuses.topScorer+bonuses.promotion;
+  paySeasonBonuses(bonuses);
   s.age=Math.max(s.age,retirementAge());
   const id=[s.name,s.year,Date.now()].join('|');
   const entry={id,name:s.name,position:playerPosition(),country:playerNation().name,age:s.age,year:s.year,
@@ -528,7 +528,7 @@ function nextSeason(i=-1,applicationIndex=-1){
   archiveSeasonAwards();
   const outcome=seasonOutcome(), offer=homecoming||application||(!s.formativeExtension?seasonOffers()[i]:null);
   const bonuses=seasonBonusAmounts(outcome);
-  s.money+=bonuses.topScorer+bonuses.promotion;
+  paySeasonBonuses(bonuses);
   if(bonuses.topScorer)s.news.unshift('Prime de meilleur buteur · '+euros.format(bonuses.topScorer));
   if(bonuses.promotion)s.news.unshift('Prime de montée · '+euros.format(bonuses.promotion));
   s.news.unshift(s.club+' · '+outcome.status+' · '+names[outcome.division]);
@@ -551,6 +551,7 @@ function nextSeason(i=-1,applicationIndex=-1){
   s.offers=[];
   delete s.leaders;
   delete s.seasonMatchBonuses;
+  delete s.seasonCompetitionBonuses;
   delete s.cup;
   delete s.europeanGames;
   delete s.winterMove;
@@ -762,7 +763,7 @@ function seasonReviewHTML(){
   const rows=Object.values(seasonLeaders());
   const scored=rows.find(row=>row.human)?.goals??0;
   const scorerRank=scored?1+rows.filter(row=>row.goals>scored).length:0;
-  const bonuses=seasonBonusAmounts(outcome), matches=seasonMatchBonuses(), end=bonuses.topScorer+bonuses.promotion;
+  const bonuses=seasonBonusAmounts(outcome), matches=seasonMatchBonuses(), end=bonuses.total;
   const lastCup=s.cup?.history?.at(-1);
   const domesticResult=cupResult(s.cup)??'Aucun résultat enregistré';
   const final=cup=>cup?(' · '+cup.pair.join(' – ')+' · '+cup.score.join(' – ')+(cup.penalties?' · TAB '+cup.penalties.join(' – '):'')):'';
@@ -771,7 +772,7 @@ function seasonReviewHTML(){
     '<h3>Parcours en coupe</h3><p>'+esc(domesticCupName())+' · '+esc(domesticResult+final(lastCup))+'</p><p>'+esc(europeanSeasonSummary())+'</p>'+(s.nationalStats?'<p>Sélection · '+esc(playerNation().name)+' · '+s.nationalStats.caps+' sélections en carrière</p>':'')+
     '<h3>Statistiques personnelles</h3><p>'+apps+' matchs · '+goals+' buts · '+assists+' passes décisives · Note moyenne '+(apps?(rating/apps).toFixed(1)+'/10':'—')+'</p>'+
     '<p>Classement des buteurs du championnat · '+(scorerRank?scorerRank+'e avec '+scored+' buts':'Non classé')+'</p>'+
-    '<h3>Primes</h3><p>Matchs déjà payés · '+euros.format(matches)+'</p><p>Montée · '+euros.format(bonuses.promotion)+' · Meilleur buteur · '+euros.format(bonuses.topScorer)+'</p>'+
+    '<h3>Primes</h3><p>Matchs déjà payés · '+euros.format(matches)+'</p><p>Montée · '+euros.format(bonuses.promotion)+' · Meilleur buteur · '+euros.format(bonuses.topScorer)+'</p>'+competitionBonusHTML(bonuses.competitions)+
     '<p><b>Total saison · '+euros.format(matches+end)+'</b> · À verser en fin de saison '+euros.format(end)+'</p>'+
     '<button class="primary" onclick="validateSeasonReview()">Valider le bilan et voir les offres</button></section>';
 }
@@ -781,17 +782,77 @@ function validateSeasonReview(){
   save();
   go('Transferts');
 }
+function recordCompetitionBonus(key,title,round,multiplier,final=false){
+  const prizes=s.seasonCompetitionBonuses??={};
+  if(Object.hasOwn(prizes,key))return;
+  ensureEconomy();
+  prizes[key]={title,round,final,amount:Math.round(s.contract.wage*multiplier)};
+}
+function recordEuropeanCompetitionBonus(match){
+  const {index,label,decider}=match.europe;
+  const title=europeanNames[index], factor=[1,.75,.55][index];
+  if(label==='Finale'){
+    if(wonCareerMatch(match))recordCompetitionBonus('europe|'+index+'|final',title,label,[18,12,8][index],true);
+    return;
+  }
+  if(decider){
+    const aggregate=europeAggregate(match.score,decider);
+    if(wonCareerMatch({...match,score:aggregate})){
+      const round=label.split(' · ')[0];
+      const multiplier={Barrages:.75,Huitièmes:1,Quarts:1.5,'Demi-finales':2}[round]??.75;
+      recordCompetitionBonus('europe|'+index+'|'+round,title,round,multiplier*factor);
+    }
+    return;
+  }
+  if(!label.startsWith('Journée'))return;
+  const results=europeanResults(index,false);
+  const rank=results.table.findIndex(team=>team.n===s.club);
+  if(results.played===results.matchdays&&rank>=0&&rank<24){
+    recordCompetitionBonus('europe|'+index+'|group',title,'Phase de ligue',factor);
+  }
+}
+function recordNationalCompetitionBonus(match){
+  const {id,label,knockout}=match.national;
+  if(nationalCompetitions[id].qualifier)return;
+  const title=nationalCompetitions[id].title;
+  const trophy={world:24,euro:16,copa:14,can:12,asia:11,gold:10,oceania:7,nations:7,concacaf:6}[id];
+  const factor=trophy/16;
+  if(knockout){
+    if(wonCareerMatch(match)){
+      const final=label==='Finale';
+      const multiplier=final?trophy:({'16es de finale':.75,'8es de finale':1,'Quarts de finale':1.5,'Demi-finales':2}[label]??1)*factor;
+      recordCompetitionBonus('national|'+id+'|'+label,title,label,multiplier,final);
+    }
+  }else if(nationalEventResults(id).madeKnockout){
+    recordCompetitionBonus('national|'+id+'|group',title,'Phase de groupes',factor);
+  }
+}
+function competitionBonusHTML(prizes){
+  if(!prizes.length)return '';
+  return '<details open><summary>Primes de titres et de qualification</summary>'+prizes.map(prize=>
+    '<p>'+esc(prize.title)+' · '+(prize.final?'Titre remporté':esc(prize.round)+' franchi')+' · '+euros.format(prize.amount)+'</p>').join('')+'</details>';
+}
+function paySeasonBonuses(bonuses){
+  if(s.seasonBonusesPaid===s.year)return;
+  s.money+=bonuses.total;
+  s.seasonBonusesPaid=s.year;
+}
 function seasonBonusAmounts(outcome){
   ensureEconomy();
   const rows=Object.values(seasonLeaders());
   const best=Math.max(0,...rows.map(row=>row.goals));
   const b=contractBonuses(s.contract.wage);
-  return {topScorer:best>0&&rows.some(row=>row.human&&row.goals===best)?b.topScorer:0,
-    promotion:divisionDirection(s.level,outcome.division)>0?b.promotion:0};
+  const competitions=Object.values(s.seasonCompetitionBonuses??{});
+  if(s.round>=s.fixtures.length&&s.fixtures.length&&outcome.place===0){
+    competitions.push({title:names[s.level],round:'Championnat',final:true,amount:s.contract.wage*6});
+  }
+  const topScorer=best>0&&rows.some(row=>row.human&&row.goals===best)?b.topScorer:0;
+  const promotion=divisionDirection(s.level,outcome.division)>0?b.promotion:0;
+  return {topScorer,promotion,competitions,total:topScorer+promotion+competitions.reduce((sum,prize)=>sum+prize.amount,0)};
 }
 function seasonBonusHTML(b){
   const parts=[b.topScorer?'Meilleur buteur '+euros.format(b.topScorer):'',b.promotion?'Montée '+euros.format(b.promotion):''].filter(Boolean);
-  return parts.length?'<p><b>Primes de fin de saison</b> · '+parts.join(' · ')+'</p>':'';
+  return (parts.length?'<p><b>Primes de fin de saison</b> · '+parts.join(' · ')+'</p>':'')+competitionBonusHTML(b.competitions);
 }
 function matchBonusHTML(b){
   if(!b)return '';
@@ -1474,6 +1535,8 @@ function finishCup(match){
   cup.qualified.push(cup.pending[winner]);
   const won=match.pair[winner]===s.club;
   cup.history.push({round:cup.round,pair:match.pair,score:match.score,penalties:match.penalties,won});
+  if(won)recordCompetitionBonus('domestic|'+s.club+'|'+cup.round,domesticCupName(),cupLabel(cup.round),cup.round===14?5:
+    cup.round===13?.75:cup.round===12?.5:.25,cup.round===14);
   if(!won)cup.outcome='Éliminé · '+cupLabel(cup.round);
   else if(cup.round===14)cup.outcome=s.level>frenchTopFlight?'Vainqueur':'Vainqueur de la Coupe de France';
   else advanceCup(cup);
@@ -1764,6 +1827,7 @@ function finishEuropean(match){
   addToLeaders(rows,s.reports[0]);
   s.europeanEntries??=currentEuropeanEntries();
   s.europeanGames={...s.europeanGames,[key]:{score:match.score,penalties:match.penalties,players:Object.values(rows),pair:match.pair,label,extraTimeRules:true}};
+  recordEuropeanCompetitionBonus(match);
   s.news.unshift(europeanNames[index]+' · '+label+' · '+match.pair.join(' / ')+' '+match.score.join('-'));
   s.match=null;selectedReport=0;paused=true;tab='Rapports';save();render();
 }
@@ -1860,7 +1924,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.62';
+const gameVersion='1.63';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
@@ -2130,7 +2194,8 @@ function nationalEventResults(id,federation=playerNation().federation){
  if(pending||s.round<lastGroupDeadline)return {pending,ownTable,tables,nextRound};
  let field=group.ranked.slice(0,standardFinal?16:config.knockout);
  const openingPairs=crossedGroups?nationalRoundOf16(tables):null;
- eliminated=teams.includes(nation)&&!field.includes(nation);
+ const madeKnockout=field.includes(nation);
+ eliminated=teams.includes(nation)&&!madeKnockout;
  const labels={32:'16es de finale',16:'8es de finale',8:'Quarts de finale',4:'Demi-finales',2:'Finale'};
  for(let stage=group.days;field.length>1;stage++){
    const next=[];
@@ -2147,7 +2212,7 @@ function nationalEventResults(id,federation=playerNation().federation){
    field=next;
    if(field.length===1)champion=field[0];
  }
- return {pending,ownTable,tables,champion,eliminated,nextRound};
+ return {pending,ownTable,tables,champion,eliminated,nextRound,madeKnockout};
 }
 const nationalCompetitionRegions={
  worldQual:['UEFA','CAF','AFC','CONCACAF','CONMEBOL','OFC'],euroQual:['UEFA'],canQual:['CAF'],asiaQual:['AFC'],
@@ -2199,6 +2264,7 @@ function finishNational(match){
    stats.caps++;stats.goals+=match.goals;stats.assists+=match.assists;
  }
  s.nationalGames={...s.nationalGames,[match.national.key]:{score:match.score,penalties:match.penalties,pairedBreaks:true,format32:match.national.format32,crossedGroups:match.national.crossedGroups,doubleQualifiers:true}};
+ recordNationalCompetitionBonus(match);
  addReport(match.pair,match.score,match);
  s.match=null;selectedReport=0;paused=true;tab='Rapports';save();render();
 }
