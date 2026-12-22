@@ -1142,7 +1142,7 @@ function prematchStandings(match){
     table=sorted();
   }
   if(table?.length){
-    return '<h3>Classement · '+esc(matchStage(match))+'</h3>'+competitionStandings(table,own);
+    return '<h3>Classement · '+esc(matchStage(match))+'</h3>'+competitionStandings(table,own,!match.europe&&!match.national?s.level:undefined);
   }
   const fixture=match.pair?.map((team,side)=>{
     const label=esc(team)+(match.localCup&&match.levels?.[side]!=null?' ('+esc(names[match.levels[side]])+')':'');
@@ -2240,9 +2240,9 @@ function rankBadge(level,rank,size,district,table){
   }
   return label?'<span class="rank-tag '+kind+'">'+label+'</span>':'';
 }
-function competitionStandings(table,highlight){
+function competitionStandings(table,highlight,level){
   return '<table><thead><tr><th>#</th><th>Club</th><th>J</th><th>G</th><th>N</th><th>P</th><th>Diff</th><th>Pts</th></tr></thead><tbody>'+
-    table.map((team,i)=>'<tr'+(team.n===highlight?' class="me"':'')+'><td>'+(i+1)+'</td><td>'+esc(team.n)+'</td><td>'+team.j+'</td><td>'+team.w+'</td><td>'+team.d+'</td><td>'+team.l+'</td><td>'+(team.gf-team.ga)+'</td><td>'+team.p+'</td></tr>').join('')+'</tbody></table>';
+    table.map((team,i)=>'<tr'+(team.n===highlight?' class="me"':'')+'><td>'+(i+1)+'</td><td>'+esc(team.n)+(level===undefined?'':rankBadge(level,i+1,table.length,s.district||'provence',table))+'</td><td>'+team.j+'</td><td>'+team.w+'</td><td>'+team.d+'</td><td>'+team.l+'</td><td>'+(team.gf-team.ga)+'</td><td>'+team.p+'</td></tr>').join('')+'</tbody></table>';
 }
 function competitionsHTML(){
   const choice='<section><h2>Compétitions</h2><label>Compétition <select onchange="competitionTab=+this.value;render()">'+
@@ -2302,7 +2302,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.76';
+const gameVersion='1.77';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
