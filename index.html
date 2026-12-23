@@ -262,7 +262,7 @@ function takeNextPenalty(match){
   const side=shootout.kicks.length%2;
   const takers=setPieceTakers(match,side,'penalty',true);
   const taker=takers[Math.floor(shootout.kicks.length/2)%Math.max(1,takers.length)];
-  const skill=taker?.id==='human'?s.stats[1]:taker?.gen??65;
+  const skill=taker?.id==='human'?setPieceSkill('penalty'):taker?.gen??65;
   const scored=Math.random()<clamp(.75+(skill-startingLineupAverage(match,1-side))*.004,.50,.92);
   if(scored)shootout.score[side]++;
   shootout.kicks.push({side,scored,player:taker?.n});
@@ -1084,6 +1084,40 @@ function upgrade(i, amount){
   save();
   render();
 }
+const setPieceAttributes={penalty:'Penalties',freeKick:'Coups francs directs'};
+function setPieceSkill(kind){
+  return s.setPieceSkills?.[kind]??Math.round(kind==='penalty'?s.stats[1]:s.stats[1]*.6+s.stats[2]*.4);
+}
+function upgradeSetPiece(kind,amount){
+  if(!Object.hasOwn(setPieceAttributes,kind)||s.match||s.retired||![1,5,10].includes(amount))return;
+  ensureEconomy();
+  const current=setPieceSkill(kind);
+  const cost=trainingPrice(current,amount);
+  if(current+amount>99||s.money<cost)return;
+  s.setPieceSkills??={penalty:setPieceSkill('penalty'),freeKick:setPieceSkill('freeKick')};
+  s.setPieceSkills[kind]=current+amount;
+  s.money-=cost;
+  save();render();
+}
+function setPieceTrainingHTML(){
+  return '<h3>Coups de pied arrêtés</h3>'+Object.entries(setPieceAttributes).map(([kind,label])=>{
+    const value=setPieceSkill(kind);
+    const buttons=[1,5,10].map(amount=>{
+      const cost=trainingPrice(value,amount);
+      return '<button '+(s.match||s.retired||s.money<cost||value+amount>99?'disabled ':'')+
+        'onclick="upgradeSetPiece(&quot;'+kind+'&quot;,'+amount+')">+'+amount+' · '+euros.format(cost)+'</button>';
+    }).join(' ');
+    return '<div class="row"><b>'+label+' · '+value+'/99</b><div>'+buttons+'</div></div>'+
+      '<div class="bar"><i style="width:'+value+'%"></i></div>';
+  }).join('');
+}
+function coachSetPieceMinimum(){
+  const squad=matchRoster(s.club,s.level).slice(0,11);
+  const average=squad.reduce((sum,player)=>sum+player.gen,0)/squad.length;
+  const note=s.season.apps?s.season.rating/s.season.apps:0;
+  const form=clamp((note-6)*2,0,4);
+  return Math.ceil(average-3-form);
+}
 const coachRoles={captain:'Capitaine',penalty:'Tireur de penalties',freeKick:'Tireur de coups francs'};
 function designatedClubRoles(){
   return s.coachRoles?.[s.club]??{};
@@ -1093,10 +1127,8 @@ function requestCoachRole(role){
   const squad=matchRoster(s.club,s.level).slice(0,11);
   const average=squad.reduce((sum,player)=>sum+player.gen,0)/squad.length;
   const note=s.season.apps?s.season.rating/s.season.apps:0;
-  const form=Math.max(0,Math.min(4,(note-6)*2));
   const taking=role!=='captain';
-  const skill=role==='penalty'?s.stats[1]:s.stats[1]*.6+s.stats[2]*.4;
-  const accepted=taking?(playerPosition()!=='GB'&&skill+form>=average-3):
+  const accepted=taking?(playerPosition()!=='GB'&&setPieceSkill(role)>=coachSetPieceMinimum()):
     (selectionStatus().starter&&s.season.apps>=6&&note>=6.5&&gen()>=average-5);
   const all=s.coachRoles??={};
   const roles=all[s.club]??={};
@@ -1104,11 +1136,13 @@ function requestCoachRole(role){
   save();render();
 }
 function coachRolesHTML(){
-  const roles=designatedClubRoles();
+  const roles=designatedClubRoles(), minimum=coachSetPieceMinimum();
   return '<h3>Demandes au coach</h3>'+Object.entries(coachRoles).map(([role,label])=>{
     const status=roles[role]===true?'Accepté':roles[role]===false?'Refusé':'';
-    return '<div class="row"><span>'+label+(status?' · '+status:'')+'</span><button '+
-      (s.match||s.retired||roles[role]===true?'disabled ':'')+'onclick="requestCoachRole(&quot;'+role+'&quot;)">'+
+    const rating=role==='captain'?'':playerPosition()==='GB'?' · Réservé aux joueurs de champ':
+      ' · '+setPieceSkill(role)+'/99 · Minimum '+minimum+'/99';
+    return '<div class="row"><span>'+label+rating+(status?' · '+status:'')+'</span><button '+
+      (s.match||s.retired||roles[role]===true||role!=='captain'&&playerPosition()==='GB'?'disabled ':'')+'onclick="requestCoachRole(&quot;'+role+'&quot;)">'+
       (roles[role]===false?'Redemander':'Demander')+'</button></div>';
   }).join('');
 }
@@ -1122,7 +1156,7 @@ function progressionHTML(){
         return '<button '+(s.money<cost||stat+amount>99?'disabled':'')+' onclick="upgrade('+i+','+amount+')">+'+amount+' · '+euros.format(cost)+'</button>';
       }).join(' ');
       return '<div class="row"><b>'+name+' · '+stat+'</b><div>'+buttons+'</div></div><div class="bar"><i style="width:'+stat+'%"></i></div>';
-    }).join('')+coachRolesHTML()+'</section>';
+    }).join('')+setPieceTrainingHTML()+coachRolesHTML()+'</section>';
 }
 function loop(){clearInterval(timer);if(!paused&&s.match&&tab==='Match')timer=setInterval(()=>tick(),s.match.shootout?1050:Math.max(25,1000/speed))}
 function go(t){tab=t==='Transferts'&&seasonFinished()&&s.reviewedSeason!==s.year?'Bilan':t;paused=true;render()}function quick(){paused=true;const m=s.match;while(s.match===m&&m&&!m.shootout)tick(false);if(s.match?.shootout)paused=false;render()}
@@ -1433,7 +1467,7 @@ function simulateSetPiece(match,side,kind){
   const scorer=setPieceTakers(match,side,kind)[0];
   if(!scorer)return {scored:false};
   const human=scorer.id==='human';
-  const skill=human?(kind==='penalty'?s.stats[1]:s.stats[1]*.6+s.stats[2]*.4):scorer.gen;
+  const skill=human?setPieceSkill(kind):scorer.gen;
   const scored=Math.random()<clamp((kind==='penalty'?.76:.22)+(skill-startingLineupAverage(match,1-side))*.004,.08,.91);
   if(human){
     addRoleStat(match,kind+'Attempts');
@@ -2370,7 +2404,7 @@ function districtSelect(selected,field){
       '<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>';
 }
 groups[8]=["Amiens SC","SC Aubagne Air Bel","SC Bastia","Bourg-en-Bresse Péronnas","SM Caen","AS Cannes","US Concarneau","FC Fleury 91","VFC La Roche-sur-Yon","Le Puy Foot","US Orléans","Paris 13 Atletico","Quevilly Rouen Métropole","FC Rouen 1899","US Thionville Lusitanos","Valenciennes FC","FC Versailles","FC Villefranche-Beaujolais"];
-const gameVersion='1.78';
+const gameVersion='1.79';
 let availableUpdate='',checkingUpdate=false,reloadingUpdate=false;
 function updateBanner(){
   if(!availableUpdate)return '';
